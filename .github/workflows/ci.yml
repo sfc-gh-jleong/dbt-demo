@@ -1,0 +1,167 @@
+name: CI · Slim CI on pull requests
+
+# Module 3: every change to the dbt project is validated before it can merge.
+#   1. lint          sqlfluff on every model (no Snowflake connection needed)
+#   2. slim-ci       deploy a per-PR *tester* dbt project object (--no-auto-compile), then build only
+#                    state:modified+ and --defer everything else to the latest successful prod run
+#   3. project health  dbt_project_evaluator with --warn-error: DAG / naming / docs / test coverage gate
+# Writes go to PR_<number>_* schemas inside DBT_DEMO. pr_cleanup.yml drops them when the PR closes.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "insurance_dbt/**"
+      - ".github/workflows/ci.yml"
+
+concurrency:
+  group: ci-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC token -> Snowflake workload identity (no stored secrets)
+
+env:
+  DBT_VERSION: "1.12.3"
+  PROJECT_DIR: insurance_dbt
+  PROD_PROJECT: DBT_DEMO.DBT_PROJECTS.INSURANCE_DBT
+  TESTER_PROJECT: INSURANCE_DBT_PR_${{ github.event.pull_request.number }}
+  SCHEMA_PREFIX: PR_${{ github.event.pull_request.number }}
+
+jobs:
+  lint:
+    name: Lint SQL
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "sqlfluff==4.5.0"
+      - name: sqlfluff lint
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: sqlfluff lint models tests analyses --format github-annotation-native
+
+  slim-ci:
+    name: Slim CI build
+    needs: lint
+    runs-on: ubuntu-latest
+    environment: ci # must match the OIDC SUBJECT of SVC_DBT_DEMO_GH_CI
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ vars.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_ROLE: DBT_DEMO_CI
+      SNOWFLAKE_WAREHOUSE: ${{ vars.SNOWFLAKE_WAREHOUSE }}
+      SNOWFLAKE_DATABASE: DBT_DEMO
+      SNOWFLAKE_SCHEMA: DBT_PROJECTS_CI
+    steps:
+      - name: Preflight
+        run: |
+          if [ -z "$SNOWFLAKE_ACCOUNT" ] || [ -z "$SNOWFLAKE_WAREHOUSE" ]; then
+            echo "::error::Set repository variables SNOWFLAKE_ACCOUNT and SNOWFLAKE_WAREHOUSE (Settings -> Secrets and variables -> Actions -> Variables)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Packages are resolved on the runner (from package-lock.yml) and deployed with the project,
+      # so the pipeline needs no external access integration in Snowflake.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: dbt deps (on the runner)
+        run: |
+          pip install "dbt-core~=1.12.0"
+          dbt deps --project-dir "$PROJECT_DIR"
+
+      - uses: snowflakedb/snowflake-actions@v3
+        with:
+          use-oidc: true
+          cli-version: "3.34"
+
+      - name: Check Snowflake connection
+        run: snow connection test -x
+
+      - name: Deploy tester dbt project object
+        run: |
+          snow dbt deploy "$TESTER_PROJECT" -x \
+            --source "$PROJECT_DIR" \
+            --dbt-version "$DBT_VERSION" \
+            --default-target ci \
+            --default-env ci \
+            --no-auto-compile
+
+      - name: Find production state
+        id: state
+        run: |
+          target=$(snow sql -x --format json \
+            -q "select SYSTEM\$DBT_GET_LAST_SUCCESSFUL_RUN_TARGET('${PROD_PROJECT}') as t" | jq -r '.[0].T // empty')
+          if [ -n "$target" ]; then
+            echo "Comparing against prod state: $target"
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No successful prod run in the last 14 days. Falling back to a full build."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Slim CI build (state:modified+, defer to prod)
+        if: steps.state.outputs.available == 'true'
+        run: |
+          set -o pipefail
+          snow dbt execute -x \
+            --env ci \
+            --env-vars "{\"DBT_SCHEMA_PREFIX\": \"${SCHEMA_PREFIX}\"}" \
+            --import "SYSTEM\$DBT_GET_LAST_SUCCESSFUL_RUN_TARGET('${PROD_PROJECT}') as state" \
+            "$TESTER_PROJECT" build \
+              --target ci \
+              --select state:modified+ \
+              --defer --state ./imports/state \
+              --exclude package:dbt_project_evaluator | tee build.log
+
+      - name: Full build (no prod state yet)
+        if: steps.state.outputs.available != 'true'
+        run: |
+          set -o pipefail
+          snow dbt execute -x \
+            --env ci \
+            --env-vars "{\"DBT_SCHEMA_PREFIX\": \"${SCHEMA_PREFIX}\"}" \
+            "$TESTER_PROJECT" build \
+              --target ci \
+              --exclude package:dbt_project_evaluator | tee build.log
+
+      - name: Project health gate (dbt_project_evaluator)
+        run: |
+          set -o pipefail
+          snow dbt execute -x \
+            --env ci \
+            --env-vars "{\"DBT_SCHEMA_PREFIX\": \"${SCHEMA_PREFIX}\"}" \
+            "$TESTER_PROJECT" build \
+              --target ci \
+              --select package:dbt_project_evaluator \
+              --warn-error | tee evaluator.log
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### Slim CI for PR #${{ github.event.pull_request.number }}"
+            echo ""
+            echo "* Tester object: \`DBT_DEMO.DBT_PROJECTS_CI.${TESTER_PROJECT}\`"
+            echo "* Output schemas: \`DBT_DEMO.${SCHEMA_PREFIX}_*\`"
+            echo "* Compared against: \`${PROD_PROJECT}\` (state available: ${{ steps.state.outputs.available }})"
+            echo ""
+            echo "**Build:** \`$(grep -h -o 'Done\. PASS=.*' build.log 2>/dev/null | tail -1)\`"
+            echo ""
+            echo "**Project health:** \`$(grep -h -o 'Done\. PASS=.*' evaluator.log 2>/dev/null | tail -1)\`"
+            echo ""
+            echo "<details><summary>Nodes built</summary>"
+            echo ""
+            echo '```'
+            grep -h -E ' (OK|PASS|FAIL|ERROR|WARN|SKIP) ' build.log 2>/dev/null | sed 's/^[0-9:]* *//' | head -200
+            echo '```'
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"

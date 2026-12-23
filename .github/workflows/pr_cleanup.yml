@@ -1,0 +1,39 @@
+name: CI · clean up pull request environment
+
+# Drops what a pull request created: its tester dbt project object and every PR_<number>_* schema.
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  cleanup:
+    name: Drop PR objects
+    runs-on: ubuntu-latest
+    environment: ci
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ vars.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_ROLE: DBT_DEMO_CI
+      SNOWFLAKE_WAREHOUSE: ${{ vars.SNOWFLAKE_WAREHOUSE }}
+      SNOWFLAKE_DATABASE: DBT_DEMO
+      SNOWFLAKE_SCHEMA: DBT_PROJECTS_CI
+    steps:
+      - name: Preflight
+        run: |
+          if [ -z "$SNOWFLAKE_ACCOUNT" ] || [ -z "$SNOWFLAKE_WAREHOUSE" ]; then
+            echo "::error::Set repository variables SNOWFLAKE_ACCOUNT and SNOWFLAKE_WAREHOUSE (Settings -> Secrets and variables -> Actions -> Variables)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: snowflakedb/snowflake-actions@v3
+        with:
+          use-oidc: true
+          cli-version: "3.34"
+      - name: Drop tester object and PR schemas
+        run: snow sql -x -f deploy/drop_pr_environment.sql -D pr_number=${{ github.event.pull_request.number }}

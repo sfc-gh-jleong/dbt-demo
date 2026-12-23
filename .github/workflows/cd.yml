@@ -1,0 +1,102 @@
+name: CD · deploy to production
+
+# Module 3: a merge to main is the only way code reaches production.
+#   1. deploy   redeploy the prod dbt project object's live version as DBT_DEMO_DEPLOYER
+#               (deploy-only: it owns the object but has no privileges on any data)
+#   2. grants   USAGE for the task owner, MONITOR for CI / developers / on-call
+#   3. run      EXECUTE TASK on the prod task graph -> runs as DBT_DEMO_TRANSFORMER, then wait for it
+# The `prod` GitHub environment should require a reviewer (Settings -> Environments).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "insurance_dbt/**"
+      - "deploy/**"
+      - ".github/workflows/cd.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: cd-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  DBT_VERSION: "1.12.3"
+  PROJECT_DIR: insurance_dbt
+  PROD_PROJECT_NAME: INSURANCE_DBT
+  ROOT_TASK: T_INSURANCE_DBT_ROOT
+
+jobs:
+  deploy:
+    name: Deploy prod dbt project
+    runs-on: ubuntu-latest
+    environment: prod # must match the OIDC SUBJECT of SVC_DBT_DEMO_GH_DEPLOY
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ vars.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_ROLE: DBT_DEMO_DEPLOYER
+      SNOWFLAKE_WAREHOUSE: ${{ vars.SNOWFLAKE_WAREHOUSE }}
+      SNOWFLAKE_DATABASE: DBT_DEMO
+      SNOWFLAKE_SCHEMA: DBT_PROJECTS
+    steps:
+      - name: Preflight
+        run: |
+          if [ -z "$SNOWFLAKE_ACCOUNT" ] || [ -z "$SNOWFLAKE_WAREHOUSE" ]; then
+            echo "::error::Set repository variables SNOWFLAKE_ACCOUNT and SNOWFLAKE_WAREHOUSE (Settings -> Secrets and variables -> Actions -> Variables)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: dbt deps (on the runner)
+        run: |
+          pip install "dbt-core~=1.12.0"
+          dbt deps --project-dir "$PROJECT_DIR"
+
+      - uses: snowflakedb/snowflake-actions@v3
+        with:
+          use-oidc: true
+          cli-version: "3.34"
+
+      - name: Check Snowflake connection
+        run: snow connection test -x
+
+      # Creates the object on the first run, then replaces its live version on every merge.
+      # Run history is kept (never use --force: that is CREATE OR REPLACE and wipes it).
+      - name: Deploy prod dbt project object
+        run: |
+          snow dbt deploy "$PROD_PROJECT_NAME" -x \
+            --source "$PROJECT_DIR" \
+            --dbt-version "$DBT_VERSION" \
+            --default-target prod \
+            --default-env prod \
+            --no-auto-compile
+
+      - name: Apply object grants
+        run: snow sql -x -f deploy/post_deploy_grants.sql
+
+      - name: Trigger the prod task graph and wait for it
+        run: |
+          started=$(snow sql -x --format json -q "select current_timestamp()::string as ts" | jq -r '.[0].TS')
+          snow sql -x -q "EXECUTE TASK DBT_DEMO.DBT_PROJECTS.${ROOT_TASK}"
+          bash deploy/wait_for_task_graph.sh "$ROOT_TASK" "$started" 40
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### Production deploy"
+            echo ""
+            echo "* Object: \`DBT_DEMO.DBT_PROJECTS.${PROD_PROJECT_NAME}\` (dbt ${DBT_VERSION}, commit \`${GITHUB_SHA::7}\`)"
+            echo "* Run: task graph \`${ROOT_TASK}\` (source freshness -> build -> docs generate) as DBT_DEMO_TRANSFORMER"
+            echo ""
+            echo "Inspect in Snowsight: **Transformation -> dbt Projects -> INSURANCE_DBT**"
+          } >> "$GITHUB_STEP_SUMMARY"

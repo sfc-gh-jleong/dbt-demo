@@ -1,0 +1,65 @@
+# Module 3 · CI/CD: a solid starting point (45 min)
+
+> Every production change goes through a pipeline. Don't deploy to prod from Workspaces or through a
+> Git repository stage shortcut. Keep those paths for dev objects.
+
+```
+feature branch ─► PR ─► CI: lint ─► deploy tester object (--no-auto-compile)
+                          ─► Slim CI: build state:modified+ --defer --state (prod artifacts)
+                          ─► project health gate (dbt_project_evaluator --warn-error)
+               ─► checks green + review ─► merge ─► CD: deploy prod object ─► EXECUTE TASK ─► wait
+PR closed ─► cleanup: drop tester object + PR_<n>_* schemas
+```
+
+## The workflows
+
+| Workflow | Trigger | Runs as | What it does |
+|---|---|---|---|
+| [`ci.yml`](../../.github/workflows/ci.yml) | pull request to `main` | `SVC_DBT_DEMO_GH_CI` → `DBT_DEMO_CI` (env `ci`) | Lint; deploy `DBT_DEMO.DBT_PROJECTS_CI.INSURANCE_DBT_PR_<n>`; Slim CI build into `PR_<n>_*`; evaluator gate. |
+| [`cd.yml`](../../.github/workflows/cd.yml) | push to `main`, manual | `SVC_DBT_DEMO_GH_DEPLOY` → `DBT_DEMO_DEPLOYER` (env `prod`) | `snow dbt deploy INSURANCE_DBT --no-auto-compile`; grants; `EXECUTE TASK`; wait for the graph. |
+| [`pr_cleanup.yml`](../../.github/workflows/pr_cleanup.yml) | PR closed | `DBT_DEMO_CI` | Drops the tester object and the PR's schemas. |
+
+Key details:
+
+* **Authentication is OIDC.** GitHub issues a short-lived token per job, and Snowflake trusts it only for
+  this repository *and* this GitHub environment (`SUBJECT = repo:<owner>@<id>/<repo>@<id>:environment:ci`).
+  There are no stored secrets. A user-level network policy allows GitHub-hosted runners via the
+  Snowflake-managed rule `SNOWFLAKE.NETWORK_SECURITY.GITHUBACTIONS_GLOBAL`. See `setup/02_service_users.sql`.
+* **Packages are installed on the runner** (`dbt deps`, pinned by `package-lock.yml`) and deployed with
+  the project, so the pipeline doesn't need an external access integration.
+* **`--no-auto-compile`**: deploying doesn't compile, which is cheap and needs no data privileges. Compilation
+  happens in the run, under the profile role.
+* **State comes from the last successful prod run**: `SYSTEM$DBT_GET_LAST_SUCCESSFUL_RUN_TARGET`, mounted with
+  `--import "... as state"` and read with `--state ./imports/state`. The CI role needs **MONITOR** on the
+  prod object, and there has to be a successful prod run in the last 14 days; otherwise CI falls back to a full build.
+* **Isolation**: `ENV_VARS DBT_SCHEMA_PREFIX=PR_<n>` sends every write to `PR_<n>_*`, and per-PR concurrency
+  groups cancel superseded runs. There are no clone databases, so everything stays in `DBT_DEMO`.
+* **CD redeploys the live version and keeps run history.** Never use `--force` (`CREATE OR REPLACE`), because
+  Slim CI and recovery depend on that history.
+* **Deploy ≠ run.** The deployer can redeploy and trigger the task, but the task runs as `DBT_DEMO_TRANSFORMER`.
+
+Multi-account variant (from the agenda): point CI at a staging account and CD at prod with inline CLI
+overrides, for example `snow dbt deploy … --account my_org-production --role svc_dbt_deploy`. Use one OIDC
+service user per account.
+
+## Hands-on
+
+1. **Configure the CI service user.** Walk through `setup/02_service_users.sql`. Show the numeric-id subject
+   and the GitHub environments (*Settings → Environments*: `ci`, and `prod` with a required reviewer).
+2. **Branch protection.** Under *Settings → Branches → main*, require `Lint SQL` and `Slim CI build`.
+3. **Open a PR from `exercise/add-model`.** It adds `marts/finance/agg_premium_by_state` with tests. In the
+   *Slim CI build* step, only the new model and its tests build. Everything upstream is deferred to
+   prod `FINANCE`/`CORE`/`INTERMEDIATE`. Check the job summary and `DBT_DEMO.PR_<n>_FINANCE`.
+4. **Open a PR from `exercise/failing-test`.** It introduces a bug in the producer split math. The unit test
+   `test_producer_split_math` fails, the check goes red, and branch protection blocks the merge.
+5. **Merge the add-model PR.** The CD run waits for the `prod` reviewer. Approve it, watch the deploy, and
+   watch `EXECUTE TASK` and the wait step. Then check `DBT_DEMO.FINANCE.AGG_PREMIUM_BY_STATE` exists.
+   `pr_cleanup` has already dropped `PR_<n>_*`.
+6. **Look at the deploy metadata:**
+   ```sql
+   SHOW DBT PROJECTS LIKE 'INSURANCE_DBT' IN SCHEMA DBT_DEMO.DBT_PROJECTS;  -- last_deployed_from: commit + branch
+   SHOW DBT PROJECTS IN SCHEMA DBT_DEMO.DBT_PROJECTS_CI;                   -- tester objects of open PRs
+   ```
+
+> **Tip:** to try a change without opening a PR, deploy your own dev object from your workspace
+> (*Connect → Deploy dbt project* into `DBT_PROJECTS_CI`). Developers have `CREATE DBT PROJECT` there.
