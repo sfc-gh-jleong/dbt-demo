@@ -19,7 +19,8 @@ renamed as (
         written_premium,
         commission_rate,
         commission_amount,
-        upper(trim(currency_code)) as currency_code,
+        -- one carrier's feed sends 'US$' instead of the ISO code
+        iff(upper(trim(currency_code)) = 'US$', 'USD', upper(trim(currency_code))) as currency_code,
         _loaded_at
     from source
 

@@ -249,3 +249,19 @@ models:
                 values: ['USD']
       - name: _loaded_at
         description: When the row landed in Snowflake (ingestion timestamp).
+
+unit_tests:
+  - name: test_currency_codes_are_normalized
+    description: Carrier feeds send lower-case and non-ISO currency codes; staging maps them to ISO USD.
+    model: stg_carrier__commission_statement_lines
+    given:
+      - input: source('carrier', 'commission_statement_lines')
+        rows:
+          - {statement_line_id: 1, currency_code: 'usd'}
+          - {statement_line_id: 2, currency_code: ' US$ '}
+          - {statement_line_id: 3, currency_code: 'USD'}
+    expect:
+      rows:
+        - {statement_line_id: 1, currency_code: USD}
+        - {statement_line_id: 2, currency_code: USD}
+        - {statement_line_id: 3, currency_code: USD}
