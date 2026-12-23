@@ -1,0 +1,17 @@
+version: 2
+
+# Groups + access (Module 2: "model contracts on public marts").
+# Public models are the governed interface other teams and tools build on: they have contracts.
+groups:
+  - name: core
+    owner: {name: Data Platform, email: data-platform@agencynetwork.example}
+  - name: finance
+    owner: {name: Finance Analytics, email: finance-analytics@agencynetwork.example}
+  - name: policy
+    owner: {name: Policy Operations, email: policy-ops@agencynetwork.example}
+  - name: claims
+    owner: {name: Claims Analytics, email: claims-analytics@agencynetwork.example}
+  - name: sales
+    owner: {name: Sales Operations, email: sales-ops@agencynetwork.example}
+  - name: compliance
+    owner: {name: Licensing & Compliance, email: compliance@agencynetwork.example}

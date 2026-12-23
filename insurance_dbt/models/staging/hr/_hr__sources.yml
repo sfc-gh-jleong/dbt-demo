@@ -1,0 +1,32 @@
+version: 2
+
+sources:
+  - name: hr
+    description: >
+      HR and producer licensing extract.
+    database: DBT_DEMO
+    schema: RAW_HR
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 1, period: day}
+        error_after: {count: 7, period: day}
+    tables:
+      - name: employees
+        description: Employees of the agency network (producers and staff).
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()
+      - name: producer_licenses
+        description: State insurance licenses held by producers.
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()
+      - name: producer_hierarchy
+        description: Producer reporting lines and override rates.
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()

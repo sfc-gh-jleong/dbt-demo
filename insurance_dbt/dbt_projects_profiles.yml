@@ -1,0 +1,43 @@
+# The dbt_projects_profiles.yml works the same way as profiles.yml, but is specifically for dbt Projects on Snowflake.
+# This allows your team to work seamlessly between local setups (~/.dbt/profiles.yml) and dbt Projects.
+# You can rename this file to profiles.yml if you only work in Snowflake.
+
+# One target per environment. Values marked env_var() come from env.yml.
+#   dev  -> developers in Workspaces: runs with *your* role, writes DEV_<USER>_* schemas
+#   ci   -> pull-request builds from GitHub Actions: DBT_DEMO_CI, writes PR_<N>_* schemas
+#   prod -> scheduled task graph: DBT_DEMO_TRANSFORMER, writes the unprefixed schemas
+# `schema: PUBLIC` is only the connection default: every node sets a custom schema.
+# The warehouse comes from CURRENT_WAREHOUSE() (env.yml), so the profile always uses the same
+# warehouse as the session/task that calls it and a run never wakes a second warehouse.
+# No credentials live here: runs are authenticated by the calling Snowflake session.
+
+insurance_dbt:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: "not needed"
+      user: "not needed"
+      role: "{{ env_var('DBT_CURRENT_ROLE') }}"
+      warehouse: "{{ env_var('DBT_CURRENT_WH') }}"
+      database: DBT_DEMO
+      schema: PUBLIC
+      threads: 8
+    ci:
+      type: snowflake
+      account: "not needed"
+      user: "not needed"
+      role: DBT_DEMO_CI
+      warehouse: "{{ env_var('DBT_CURRENT_WH') }}"
+      database: DBT_DEMO
+      schema: PUBLIC
+      threads: 8
+    prod:
+      type: snowflake
+      account: "not needed"
+      user: "not needed"
+      role: DBT_DEMO_TRANSFORMER
+      warehouse: "{{ env_var('DBT_CURRENT_WH') }}"
+      database: DBT_DEMO
+      schema: PUBLIC
+      threads: 8

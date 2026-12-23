@@ -1,0 +1,26 @@
+version: 2
+
+sources:
+  - name: billing
+    description: >
+      Agency billing system extract (agency-billed invoices and customer payments).
+    database: DBT_DEMO
+    schema: RAW_BILLING
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 1, period: day}
+        error_after: {count: 7, period: day}
+    tables:
+      - name: invoices
+        description: Installment invoices sent to clients.
+      - name: invoice_lines
+        description: Invoice line items (premium, tax, fees).
+      - name: payments
+        description: Customer payments applied to invoices.
+      - name: payment_plans
+        description: Billing payment plans.
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()

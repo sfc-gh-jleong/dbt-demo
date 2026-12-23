@@ -1,0 +1,38 @@
+version: 2
+
+sources:
+  - name: carrier
+    description: >
+      Carrier downloads: carrier master data, commission schedules, appointments and monthly commission statements.
+    database: DBT_DEMO
+    schema: RAW_CARRIER
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 1, period: day}
+        error_after: {count: 7, period: day}
+    tables:
+      - name: carriers
+        description: Insurance carriers the agencies place business with.
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()
+      - name: products
+        description: Carrier products (carrier x line of business).
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()
+      - name: commission_schedules
+        description: Contracted commission rates by carrier, line and business type.
+      - name: carrier_appointments
+        description: Producer appointments with carriers (authority to sell).
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()
+      - name: commission_statements
+        description: Commission statement headers (carrier x agency x period).
+      - name: commission_statement_lines
+        description: Commission statement detail lines, one per policy transaction paid.

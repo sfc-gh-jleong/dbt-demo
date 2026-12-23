@@ -1,0 +1,4 @@
+dbt_packages/
+target/
+# semantic view DDL body is not plain SELECT SQL
+models/reporting/sem_agency_commissions.sql

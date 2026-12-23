@@ -1,0 +1,54 @@
+version: 2
+
+sources:
+  - name: ams
+    description: >
+      Agency Management System (AMS) extract: the agency network's system of record for agencies, producers, clients and policies.
+    database: DBT_DEMO
+    schema: RAW_AMS
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 1, period: day}
+        error_after: {count: 7, period: day}
+    tables:
+      - name: agencies
+        description: Independent agencies in the network.
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()
+      - name: branches
+        description: Agency branch offices.
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()
+      - name: producers
+        description: Producers (licensed sales staff) and account managers.
+      - name: clients
+        description: Insured clients (households and businesses).
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()
+      - name: client_contacts
+        description: Client contact methods (email, phone, mobile).
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()
+      - name: locations
+        description: Insured locations (residences and business premises).
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()
+      - name: policies
+        description: Policy terms. Each renewal is a new term linked to the prior one.
+      - name: policy_transactions
+        description: Premium-bearing policy transactions (new, renew, endorse, cancel).
+      - name: coverages
+        description: Coverages (limits, deductibles) on each policy term.
+      - name: quotes
+        description: Quotes issued to clients; bound quotes link to the resulting policy.

@@ -1,0 +1,31 @@
+# Named selectors: `dbt build --selector finance`. Develop against selectors, not the whole DAG.
+selectors:
+  - name: finance
+    description: Everything finance owns, plus the upstream models it needs.
+    definition:
+      method: tag
+      value: "domain:finance"
+      parents: true
+
+  - name: commissions_reconciliation
+    description: The carrier commission reconciliation pipeline end to end.
+    definition: "+fct_commission_reconciliation+"
+
+  - name: claims
+    description: Claims domain and its upstream.
+    definition:
+      method: tag
+      value: "domain:claims"
+      parents: true
+
+  - name: project_health
+    description: dbt_project_evaluator models + checks (run with --warn-error as a CI gate).
+    definition:
+      method: package
+      value: dbt_project_evaluator
+
+  - name: insurance_only
+    description: This project's nodes, without the evaluator package.
+    definition:
+      method: package
+      value: insurance_dbt

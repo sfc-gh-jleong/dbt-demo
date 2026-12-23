@@ -1,0 +1,108 @@
+version: 2
+
+models:
+  - name: stg_hr__employees
+    description: One row per employee.
+    columns:
+      - name: employee_id
+        description: Employee surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: first_name
+        description: First name.
+      - name: last_name
+        description: Last name.
+      - name: work_email
+        description: Work email.
+      - name: job_title
+        description: Job title.
+      - name: department
+        description: Department.
+      - name: manager_employee_id
+        description: Manager's employee id.
+      - name: hire_date
+        description: Hire date.
+      - name: termination_date
+        description: Termination date.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_hr__producer_licenses
+    description: One row per producer state license.
+    columns:
+      - name: license_id
+        description: License surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: producer_id
+        description: Licensed producer.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__producers')
+                field: producer_id
+      - name: state_code
+        description: Licensing state.
+        data_tests:
+          - not_null
+      - name: license_number
+        description: State license number.
+      - name: license_type
+        description: Resident or Non-Resident.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Resident', 'Non-Resident']
+      - name: line_of_authority
+        description: Line of authority.
+      - name: original_issue_date
+        description: First issued.
+      - name: expiration_date
+        description: Current expiration date.
+        data_tests:
+          - not_null
+      - name: license_status
+        description: Active or Expired.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Active', 'Expired']
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_hr__producer_hierarchy
+    description: One row per producer with a manager. Managers earn an override on their team's commission.
+    columns:
+      - name: producer_id
+        description: Producer.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__producers')
+                field: producer_id
+      - name: manager_producer_id
+        description: Manager (also a producer).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__producers')
+                field: producer_id
+      - name: override_rate
+        description: Override rate paid to the manager (share of agency commission).
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+                max_value: 0.2
+      - name: effective_from
+        description: Start of the reporting line.
+      - name: effective_to
+        description: End of the reporting line.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).

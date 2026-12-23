@@ -1,0 +1,88 @@
+version: 2
+
+models:
+  - name: stg_ref__lines_of_business
+    description: One row per line of business.
+    columns:
+      - name: lob_code
+        description: Line of business code.
+        data_tests:
+          - unique
+          - not_null
+      - name: lob_name
+        description: Line of business name.
+        data_tests:
+          - not_null
+      - name: lob_category
+        description: Personal, Commercial or Life.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Personal', 'Commercial', 'Life']
+      - name: nb_base_commission_rate
+        description: Typical new business commission rate.
+      - name: rn_base_commission_rate
+        description: Typical renewal commission rate.
+      - name: avg_annual_premium
+        description: Typical annual premium.
+      - name: is_active
+        description: True if the line is still written.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_ref__states
+    description: One row per state.
+    columns:
+      - name: state_code
+        description: Two-letter state code.
+        data_tests:
+          - unique
+          - not_null
+      - name: state_name
+        description: State name.
+        data_tests:
+          - not_null
+      - name: region
+        description: Sales region.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['West', 'South', 'Midwest', 'Northeast']
+      - name: is_cat_exposed
+        description: True for catastrophe-exposed states (hurricane, wildfire, ...).
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_ref__commission_types
+    description: One row per commission type.
+    columns:
+      - name: commission_type_code
+        description: Commission type code.
+        data_tests:
+          - unique
+          - not_null
+      - name: commission_type_name
+        description: Description.
+      - name: is_override
+        description: True for manager overrides.
+      - name: is_chargeback
+        description: True for chargebacks (negative commission).
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_ref__carrier_tiers
+    description: One row per carrier tier.
+    columns:
+      - name: tier_code
+        description: Tier code.
+        data_tests:
+          - unique
+          - not_null
+      - name: tier_name
+        description: Tier name.
+      - name: min_annual_written_premium
+        description: Premium threshold for the tier.
+      - name: contingent_bonus_rate
+        description: Contingent bonus rate.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).

@@ -1,0 +1,26 @@
+version: 2
+
+sources:
+  - name: claims
+    description: >
+      Carrier claims system extract (claims, payments, reserves, adjusters).
+    database: DBT_DEMO
+    schema: RAW_CLAIMS
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 1, period: day}
+        error_after: {count: 7, period: day}
+    tables:
+      - name: claims
+        description: Claims reported against policies.
+      - name: claim_payments
+        description: Indemnity and expense payments on claims.
+      - name: claim_reserves
+        description: Case reserve postings on claims.
+      - name: adjusters
+        description: Carrier claims adjusters.
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()

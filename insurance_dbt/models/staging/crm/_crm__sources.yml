@@ -1,0 +1,26 @@
+version: 2
+
+sources:
+  - name: crm
+    description: >
+      CRM extract (marketing campaigns, leads, opportunities, sales activities).
+    database: DBT_DEMO
+    schema: RAW_CRM
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 1, period: day}
+        error_after: {count: 7, period: day}
+    tables:
+      - name: leads
+        description: Marketing and referral leads.
+      - name: opportunities
+        description: Sales opportunities (new prospects and cross-sell).
+      - name: activities
+        description: Sales activities logged against opportunities.
+      - name: campaigns
+        description: Marketing campaigns.
+        config:
+          freshness:
+            warn_after: {count: 365, period: day}
+          # loaded once at setup; not refreshed by simulate_new_day()

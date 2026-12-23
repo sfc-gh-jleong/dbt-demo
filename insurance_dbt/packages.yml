@@ -1,0 +1,9 @@
+packages:
+  - package: dbt-labs/dbt_utils
+    version: 1.4.2
+  - package: metaplane/dbt_expectations
+    version: 0.10.10
+  - package: dbt-labs/dbt_project_evaluator
+    version: 1.4.1
+  - package: Snowflake-Labs/dbt_semantic_view
+    version: 1.0.6

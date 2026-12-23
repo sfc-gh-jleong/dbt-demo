@@ -1,0 +1,141 @@
+version: 2
+
+models:
+  - name: stg_crm__leads
+    description: One row per lead.
+    columns:
+      - name: lead_id
+        description: Lead surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: campaign_id
+        description: Originating campaign, if any.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_crm__campaigns')
+                field: campaign_id
+      - name: assigned_producer_id
+        description: Producer the lead is assigned to.
+        data_tests:
+          - not_null
+      - name: converted_client_id
+        description: Client created when the lead converted.
+      - name: first_name
+        description: Lead first name (PII).
+      - name: last_name
+        description: Lead last name (PII).
+      - name: email
+        description: Lead email (PII).
+      - name: lead_source
+        description: Lead source.
+      - name: lead_status
+        description: New, Working, Converted or Disqualified.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['New', 'Working', 'Converted', 'Disqualified']
+      - name: created_at
+        description: When the lead was created.
+        data_tests:
+          - not_null
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_crm__opportunities
+    description: One row per opportunity.
+    columns:
+      - name: opportunity_id
+        description: Opportunity surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: lead_id
+        description: Originating lead (null for cross-sell of existing clients).
+      - name: client_id
+        description: Existing client for cross-sell opportunities.
+      - name: producer_id
+        description: Owning producer.
+        data_tests:
+          - not_null
+      - name: lob_code
+        description: Line of business pursued.
+        data_tests:
+          - not_null
+      - name: stage
+        description: Pipeline stage.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Prospecting', 'Quoted', 'Negotiation', 'Closed Won', 'Closed Lost']
+      - name: estimated_premium
+        description: Estimated annual premium.
+      - name: is_closed
+        description: True once won or lost.
+      - name: is_won
+        description: True when won.
+      - name: created_at
+        description: When the opportunity was created.
+        data_tests:
+          - not_null
+      - name: closed_at
+        description: When the opportunity closed.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_crm__activities
+    description: One row per sales activity.
+    columns:
+      - name: activity_id
+        description: Activity surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: opportunity_id
+        description: Opportunity.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_crm__opportunities')
+                field: opportunity_id
+      - name: producer_id
+        description: Producer who logged the activity.
+        data_tests:
+          - not_null
+      - name: activity_type
+        description: Call, Email, Meeting or Quote Sent.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Call', 'Email', 'Meeting', 'Quote Sent']
+      - name: activity_at
+        description: When the activity happened.
+        data_tests:
+          - not_null
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_crm__campaigns
+    description: One row per marketing campaign.
+    columns:
+      - name: campaign_id
+        description: Campaign surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: campaign_name
+        description: Campaign name.
+        data_tests:
+          - not_null
+      - name: channel
+        description: Marketing channel.
+      - name: start_date
+        description: Campaign start.
+      - name: end_date
+        description: Campaign end.
+      - name: budget_amount
+        description: Campaign budget.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).

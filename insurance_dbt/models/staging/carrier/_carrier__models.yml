@@ -1,0 +1,251 @@
+version: 2
+
+models:
+  - name: stg_carrier__carriers
+    description: One row per carrier.
+    columns:
+      - name: carrier_id
+        description: Carrier surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: carrier_name
+        description: Carrier name.
+        data_tests:
+          - not_null
+      - name: am_best_rating
+        description: AM Best financial strength rating.
+      - name: tier_code
+        description: Agency's carrier tier (drives contingent bonus).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_ref__carrier_tiers')
+                field: tier_code
+      - name: hq_state_code
+        description: Carrier headquarters state.
+      - name: naic_code
+        description: NAIC company code.
+        data_tests:
+          - not_null
+      - name: is_active
+        description: True while the agency places business with the carrier.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_carrier__products
+    description: One row per carrier product.
+    columns:
+      - name: product_id
+        description: Product surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: carrier_id
+        description: Carrier offering the product.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_carrier__carriers')
+                field: carrier_id
+      - name: lob_code
+        description: Line of business.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ref__lines_of_business')
+                field: lob_code
+      - name: product_name
+        description: Product name.
+      - name: is_admitted
+        description: Admitted (true) or excess & surplus lines (false).
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_carrier__commission_schedules
+    description: One row per commission rate period. Rates change over time; the snapshot keeps the history of in-place edits.
+    columns:
+      - name: schedule_id
+        description: Schedule row surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: carrier_id
+        description: Carrier.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_carrier__carriers')
+                field: carrier_id
+      - name: lob_code
+        description: Line of business.
+        data_tests:
+          - not_null
+      - name: state_code
+        description: State the rate applies to; null means all states.
+      - name: business_type
+        description: NB (new business) or RN (renewal).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['NB', 'RN']
+      - name: commission_rate
+        description: Contracted commission rate (0-1).
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+                max_value: 1
+      - name: effective_from
+        description: First policy effective date the rate applies to.
+        data_tests:
+          - not_null
+      - name: is_current
+        description: True for the open-ended (current) rate.
+      - name: effective_to
+        description: Last policy effective date the rate applies to (9999-12-31 when open).
+        data_tests:
+          - not_null
+      - name: updated_at
+        description: Last change; drives the schedule snapshot.
+        data_tests:
+          - not_null
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_carrier__carrier_appointments
+    description: One row per producer-carrier appointment.
+    columns:
+      - name: appointment_id
+        description: Appointment surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: carrier_id
+        description: Carrier.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_carrier__carriers')
+                field: carrier_id
+      - name: producer_id
+        description: Producer appointed.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__producers')
+                field: producer_id
+      - name: state_code
+        description: State of the appointment.
+      - name: appointment_status
+        description: Appointed or Terminated.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Appointed', 'Terminated']
+      - name: appointed_date
+        description: Date appointed.
+      - name: terminated_date
+        description: Date terminated.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_carrier__commission_statements
+    description: One row per commission statement received from a carrier.
+    columns:
+      - name: statement_id
+        description: Statement surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: carrier_id
+        description: Paying carrier.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_carrier__carriers')
+                field: carrier_id
+      - name: agency_id
+        description: Agency being paid.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__agencies')
+                field: agency_id
+      - name: statement_reference
+        description: Carrier's statement reference.
+        data_tests:
+          - not_null
+      - name: statement_period
+        description: Accounting month the statement covers.
+        data_tests:
+          - not_null
+      - name: statement_date
+        description: Date the statement was issued.
+        data_tests:
+          - not_null
+      - name: line_count
+        description: Number of lines on the statement.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_carrier__commission_statement_lines
+    description: One row per commission statement line. Policy numbers and currency codes are normalized here.
+    columns:
+      - name: statement_line_id
+        description: Statement line surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: statement_id
+        description: Statement header.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_carrier__commission_statements')
+                field: statement_id
+      - name: raw_policy_number
+        description: Policy number exactly as the carrier sent it.
+      - name: policy_number
+        description: Policy number, trimmed and upper-cased.
+        data_tests:
+          - not_null
+      - name: carrier_transaction_ref
+        description: Carrier's transaction reference.
+        data_tests:
+          - not_null
+      - name: commission_type_code
+        description: NB, RN, ENDT or CANC.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_ref__commission_types')
+                field: commission_type_code
+      - name: transaction_effective_date
+        description: Effective date of the premium transaction paid.
+      - name: written_premium
+        description: Premium the commission was calculated on.
+        data_tests:
+          - not_null
+      - name: commission_rate
+        description: Rate the carrier applied.
+      - name: commission_amount
+        description: Commission paid to the agency (negative for chargebacks).
+        data_tests:
+          - not_null
+      - name: currency_code
+        description: ISO currency code, normalized.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['USD']
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).

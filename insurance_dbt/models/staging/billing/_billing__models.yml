@@ -1,0 +1,130 @@
+version: 2
+
+models:
+  - name: stg_billing__invoices
+    description: One row per installment invoice.
+    columns:
+      - name: invoice_id
+        description: Invoice surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: policy_id
+        description: Policy term billed.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__policies')
+                field: policy_id
+      - name: client_id
+        description: Client billed.
+        data_tests:
+          - not_null
+      - name: payment_plan_code
+        description: Billing plan.
+        data_tests:
+          - not_null
+      - name: installment_number
+        description: Installment sequence within the term.
+        data_tests:
+          - not_null
+      - name: invoice_date
+        description: Invoice date.
+        data_tests:
+          - not_null
+      - name: due_date
+        description: Due date.
+        data_tests:
+          - not_null
+      - name: invoice_status
+        description: Issued or Void.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Issued', 'Void']
+      - name: is_void
+        description: True for voided invoices.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_billing__invoice_lines
+    description: One row per invoice line.
+    columns:
+      - name: invoice_line_id
+        description: Invoice line surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: invoice_id
+        description: Invoice.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_billing__invoices')
+                field: invoice_id
+      - name: line_type
+        description: Premium, Premium Tax or Installment Fee.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Premium', 'Premium Tax', 'Installment Fee']
+      - name: line_amount
+        description: Line amount.
+        data_tests:
+          - not_null
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_billing__payments
+    description: One row per customer payment.
+    columns:
+      - name: payment_id
+        description: Payment surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: invoice_id
+        description: Invoice paid.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_billing__invoices')
+                field: invoice_id
+      - name: payment_date
+        description: Date received.
+        data_tests:
+          - not_null
+      - name: payment_amount
+        description: Amount received.
+        data_tests:
+          - not_null
+      - name: payment_method
+        description: ACH, Credit Card, Check or Agency Sweep.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['ACH', 'Credit Card', 'Check', 'Agency Sweep']
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_billing__payment_plans
+    description: One row per payment plan.
+    columns:
+      - name: payment_plan_code
+        description: Plan code.
+        data_tests:
+          - unique
+          - not_null
+      - name: payment_plan_name
+        description: Plan name.
+      - name: installment_count
+        description: Installments per year.
+        data_tests:
+          - not_null
+      - name: installment_fee
+        description: Fee per installment.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).

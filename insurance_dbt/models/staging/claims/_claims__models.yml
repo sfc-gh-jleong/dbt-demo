@@ -1,0 +1,144 @@
+version: 2
+
+models:
+  - name: stg_claims__claims
+    description: One row per claim.
+    columns:
+      - name: claim_id
+        description: Claim surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: claim_number
+        description: Carrier claim number.
+        data_tests:
+          - not_null
+          - unique
+      - name: policy_id
+        description: Policy term the claim was filed under.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__policies')
+                field: policy_id
+      - name: adjuster_id
+        description: Assigned adjuster.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_claims__adjusters')
+                field: adjuster_id
+      - name: loss_date
+        description: Date of loss.
+        data_tests:
+          - not_null
+      - name: reported_date
+        description: Date reported to the carrier.
+        data_tests:
+          - not_null
+      - name: report_lag_days
+        description: Days between loss and report.
+      - name: loss_cause
+        description: Cause of loss.
+      - name: claim_status
+        description: Open or Closed.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Open', 'Closed']
+      - name: closed_date
+        description: Date closed.
+      - name: updated_at
+        description: Last status change.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_claims__claim_payments
+    description: One row per claim payment.
+    columns:
+      - name: claim_payment_id
+        description: Claim payment surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: claim_id
+        description: Claim.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_claims__claims')
+                field: claim_id
+      - name: payment_date
+        description: Date paid.
+        data_tests:
+          - not_null
+      - name: payment_type
+        description: Indemnity or Expense.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Indemnity', 'Expense']
+      - name: payment_amount
+        description: Amount paid.
+        data_tests:
+          - not_null
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_claims__claim_reserves
+    description: One row per reserve posting. The latest posting is the outstanding reserve.
+    columns:
+      - name: reserve_id
+        description: Reserve posting surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: claim_id
+        description: Claim.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_claims__claims')
+                field: claim_id
+      - name: reserve_date
+        description: Posting date.
+        data_tests:
+          - not_null
+      - name: reserve_type
+        description: Initial, Revision or Closure.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Initial', 'Revision', 'Closure']
+      - name: reserve_amount
+        description: Outstanding reserve after the posting.
+        data_tests:
+          - not_null
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_claims__adjusters
+    description: One row per adjuster.
+    columns:
+      - name: adjuster_id
+        description: Adjuster surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: carrier_id
+        description: Employing carrier.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_carrier__carriers')
+                field: carrier_id
+      - name: adjuster_name
+        description: Adjuster name.
+      - name: region
+        description: Region covered.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).

@@ -1,0 +1,511 @@
+version: 2
+
+models:
+  - name: stg_ams__agencies
+    description: One row per agency in the network.
+    columns:
+      - name: agency_id
+        description: Agency surrogate key from the AMS.
+        data_tests:
+          - unique
+          - not_null
+      - name: agency_code
+        description: Short agency code used on carrier statements.
+        data_tests:
+          - not_null
+          - unique
+      - name: agency_name
+        description: Agency trading name.
+        data_tests:
+          - not_null
+      - name: agency_type
+        description: Independent or Cluster (aggregator) agency.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Independent', 'Cluster']
+      - name: hq_state_code
+        description: Headquarters state (two-letter code).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_ref__states')
+                field: state_code
+      - name: founded_date
+        description: Date the agency was founded.
+      - name: agency_status
+        description: Operating status of the agency.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Active', 'Inactive']
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_ams__branches
+    description: One row per branch office. Producers work out of a branch.
+    columns:
+      - name: branch_id
+        description: Branch surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: agency_id
+        description: Agency that operates the branch.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__agencies')
+                field: agency_id
+      - name: branch_name
+        description: "Display name: agency + city."
+        data_tests:
+          - not_null
+      - name: city
+        description: Branch city.
+      - name: state_code
+        description: Branch state; drives producer resident licensing.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_ref__states')
+                field: state_code
+      - name: opened_date
+        description: Date the branch opened.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_ams__producers
+    description: One row per producer. Producers earn a split of the agency commission on the business they write.
+    columns:
+      - name: producer_id
+        description: Producer surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: employee_id
+        description: HR employee id of the producer.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_hr__employees')
+                field: employee_id
+      - name: branch_id
+        description: Branch the producer currently works out of.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__branches')
+                field: branch_id
+      - name: producer_code
+        description: Producer code used on carrier statements.
+        data_tests:
+          - not_null
+          - unique
+      - name: first_name
+        description: Producer first name.
+      - name: last_name
+        description: Producer last name.
+      - name: producer_name
+        description: Producer full name.
+      - name: producer_type
+        description: "Role: Principal, Branch Manager, Producer or Account Manager."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Principal', 'Branch Manager', 'Producer', 'Account Manager']
+      - name: commission_split_pct
+        description: Share of the agency commission paid to the producer (0-1).
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+                max_value: 1
+      - name: hire_date
+        description: Producer hire date.
+      - name: termination_date
+        description: Termination date, null while employed.
+      - name: producer_status
+        description: Active or Terminated.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Active', 'Terminated']
+      - name: is_active
+        description: True while the producer is employed.
+      - name: updated_at
+        description: Last change in the AMS; drives the producer snapshot.
+        data_tests:
+          - not_null
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_ams__clients
+    description: One row per client record in the AMS, including legacy-migration duplicates (deduplicated in int_clients__deduplicated).
+    columns:
+      - name: client_id
+        description: Client surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: client_type
+        description: Personal (household) or Commercial (business).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Personal', 'Commercial']
+      - name: first_name
+        description: Primary insured first name.
+      - name: last_name
+        description: Primary insured last name.
+      - name: business_name
+        description: Business name for commercial clients.
+      - name: client_name
+        description: "Display name: business name or person name."
+        data_tests:
+          - not_null
+      - name: naics_sector
+        description: Two-digit NAICS sector for commercial clients.
+      - name: date_of_birth
+        description: Date of birth for personal clients (PII).
+      - name: email
+        description: Primary email, normalized to lower case (PII).
+        data_tests:
+          - not_null
+      - name: phone
+        description: Primary phone number (PII).
+      - name: primary_producer_id
+        description: Producer of record for the client.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__producers')
+                field: producer_id
+      - name: state_code
+        description: Client state of residence / domicile.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_ref__states')
+                field: state_code
+      - name: source_system
+        description: AMS360 or LEGACY_AMS (records migrated from the old system).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['AMS360', 'LEGACY_AMS']
+      - name: created_at
+        description: When the client record was created.
+      - name: updated_at
+        description: Last change to the client record.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_ams__client_contacts
+    description: One row per client contact method.
+    columns:
+      - name: contact_id
+        description: Contact surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: client_id
+        description: Client the contact belongs to.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__clients')
+                field: client_id
+      - name: contact_type
+        description: Email, Phone or Mobile.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Email', 'Phone', 'Mobile']
+      - name: contact_value
+        description: The email address or phone number (PII).
+        data_tests:
+          - not_null
+      - name: is_primary
+        description: True for the client's primary contact method.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_ams__locations
+    description: One row per insured location.
+    columns:
+      - name: location_id
+        description: Location surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: client_id
+        description: Client that owns the location.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__clients')
+                field: client_id
+      - name: location_type
+        description: Primary Residence, Business Premises or Additional Premises.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Primary Residence', 'Business Premises', 'Additional Premises']
+      - name: address_line_1
+        description: Street address (PII).
+      - name: city
+        description: City.
+      - name: state_code
+        description: State.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_ref__states')
+                field: state_code
+      - name: postal_code
+        description: ZIP code.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_ams__policies
+    description: One row per policy term. Renewals share the policy family number and point to the prior term.
+    columns:
+      - name: policy_id
+        description: Policy term surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: policy_number
+        description: "Carrier policy number: family number + term suffix."
+        data_tests:
+          - not_null
+          - unique
+      - name: policy_family_number
+        description: Policy number without the term suffix; shared by all renewals.
+        data_tests:
+          - not_null
+      - name: client_id
+        description: Insured client.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__clients')
+                field: client_id
+      - name: producer_id
+        description: Producer of record.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__producers')
+                field: producer_id
+      - name: carrier_id
+        description: Writing carrier.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_carrier__carriers')
+                field: carrier_id
+      - name: product_id
+        description: Carrier product.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_carrier__products')
+                field: product_id
+      - name: lob_code
+        description: Line of business.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ref__lines_of_business')
+                field: lob_code
+      - name: state_code
+        description: State the risk is written in.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_ref__states')
+                field: state_code
+      - name: term_number
+        description: 1 for new business, 2+ for renewals.
+        data_tests:
+          - not_null
+      - name: prior_policy_id
+        description: Prior term for renewals.
+      - name: business_type
+        description: NB (new business) or RN (renewal); selects the commission schedule.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['NB', 'RN']
+      - name: effective_date
+        description: Term start date.
+        data_tests:
+          - not_null
+      - name: expiration_date
+        description: Term end date.
+        data_tests:
+          - not_null
+      - name: term_months
+        description: Term length in months (6 for personal auto, otherwise 12).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [6, 12]
+                quote: false
+      - name: written_premium
+        description: Premium written at inception for the term.
+        data_tests:
+          - not_null
+      - name: policy_status
+        description: Active, Expired or Cancelled.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Active', 'Expired', 'Cancelled']
+      - name: cancel_date
+        description: Cancellation date when cancelled mid-term.
+      - name: payment_plan_code
+        description: Billing plan.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_billing__payment_plans')
+                field: payment_plan_code
+      - name: created_at
+        description: When the term was created in the AMS.
+      - name: updated_at
+        description: Last status change; drives the policy snapshot.
+        data_tests:
+          - not_null
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_ams__policy_transactions
+    description: One row per policy transaction. The signed premium change is what carriers pay commission on.
+    columns:
+      - name: transaction_id
+        description: Transaction surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: policy_id
+        description: Policy term the transaction belongs to.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__policies')
+                field: policy_id
+      - name: transaction_type
+        description: NEW, RENEW, ENDORSE or CANCEL.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['NEW', 'RENEW', 'ENDORSE', 'CANCEL']
+      - name: transaction_date
+        description: Accounting date of the transaction.
+        data_tests:
+          - not_null
+      - name: transaction_effective_date
+        description: Coverage effective date of the change.
+      - name: premium_change
+        description: Signed written premium (negative for cancellations / return premium).
+        data_tests:
+          - not_null
+      - name: entered_at
+        description: When the transaction was keyed into the AMS.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_ams__coverages
+    description: One row per coverage on a policy term.
+    columns:
+      - name: coverage_id
+        description: Coverage surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: policy_id
+        description: Policy term.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__policies')
+                field: policy_id
+      - name: coverage_code
+        description: Coverage code (BI, PD, DWELL, ...).
+        data_tests:
+          - not_null
+      - name: coverage_name
+        description: Coverage description.
+      - name: limit_amount
+        description: Coverage limit.
+      - name: deductible_amount
+        description: Deductible.
+      - name: coverage_premium
+        description: Premium allocated to the coverage.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).
+
+  - name: stg_ams__quotes
+    description: One row per quote.
+    columns:
+      - name: quote_id
+        description: Quote surrogate key.
+        data_tests:
+          - unique
+          - not_null
+      - name: client_id
+        description: Client quoted.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ams__clients')
+                field: client_id
+      - name: producer_id
+        description: Producer who quoted.
+        data_tests:
+          - not_null
+      - name: carrier_id
+        description: Carrier quoted.
+        data_tests:
+          - not_null
+      - name: lob_code
+        description: Line of business quoted.
+        data_tests:
+          - not_null
+      - name: quoted_premium
+        description: Quoted premium.
+      - name: quote_date
+        description: Date of the quote.
+        data_tests:
+          - not_null
+      - name: quote_status
+        description: Bound, Lost or Open.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Bound', 'Lost', 'Open']
+      - name: is_bound
+        description: True when the quote was bound into a policy.
+      - name: bound_policy_id
+        description: Policy created from the quote.
+      - name: created_at
+        description: When the quote was created.
+      - name: _loaded_at
+        description: When the row landed in Snowflake (ingestion timestamp).

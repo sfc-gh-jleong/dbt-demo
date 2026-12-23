@@ -1,0 +1,26 @@
+# SQL lint gate for CI (Module 3). Uses the jinja templater so linting needs no Snowflake
+# connection; dbt builtins (ref, source, config, ...) are stubbed by sqlfluff.
+[sqlfluff]
+dialect = snowflake
+templater = jinja
+max_line_length = 140
+# A focused rule set that every model in this repo satisfies; tighten it as the team agrees.
+rules = capitalisation.keywords, capitalisation.functions, capitalisation.literals, layout.spacing, layout.end_of_file, layout.long_lines, aliasing.table, aliasing.column, ambiguous.distinct, references.qualification
+exclude_rules = layout.indent
+
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+load_macros_from_path = macros
+library_path = .sqlfluff_libs
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.literals]
+capitalisation_policy = lower
+
+[sqlfluff:templater:jinja:context]
+project_name = insurance_dbt

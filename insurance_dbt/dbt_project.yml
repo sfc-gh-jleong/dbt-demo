@@ -1,0 +1,169 @@
+name: insurance_dbt
+version: "1.0.0"
+config-version: 2
+profile: insurance_dbt
+
+# Runtime: dbt v1 (1.12.x) on dbt Projects on Snowflake. The CI/CD pipelines pin 1.12.3.
+require-dbt-version: [">=1.10.0", "<2.0.0"]
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - target
+  - dbt_packages
+
+flags:
+  require_generic_test_arguments_property: true
+
+# -----------------------------------------------------------------------------
+# Project variables
+# -----------------------------------------------------------------------------
+vars:
+  # dbt_project_evaluator: our layer conventions (see models/README in docs/workshop)
+  model_types: ["staging", "intermediate", "marts", "reporting"]
+  staging_folder_name: staging
+  intermediate_folder_name: intermediate
+  marts_folder_name: marts
+  reporting_folder_name: reporting
+  staging_prefixes: ["stg_"]
+  intermediate_prefixes: ["int_"]
+  marts_prefixes: ["fct_", "dim_", "agg_"]
+  reporting_prefixes: ["rpt_", "sem_"]
+  # Semantic views can't carry data tests or contracts, so they're out of scope for the evaluator.
+  exclude_paths_from_project: ["/reporting/sem_"]
+
+# -----------------------------------------------------------------------------
+# Models: folder-level configuration (Module 2: "folder-level configs")
+#   schema       -> custom schema; macros/generate_schema_name.sql adds the env prefix
+#   materialized -> staging views, intermediate views/tables, marts tables/incrementals
+#   grants       -> who can SELECT, managed in code (Module 4)
+# -----------------------------------------------------------------------------
+models:
+  insurance_dbt:
+    +persist_docs:
+      relation: true
+      columns: true
+    # Engineering roles can read every layer (needed for --defer to prod in CI and dev).
+    +grants:
+      select: ["DBT_DEMO_CI", "DBT_DEMO_DEVELOPER"]
+
+    staging:
+      +schema: staging
+      +materialized: view
+      +tags: ["layer:staging"]
+
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+      +tags: ["layer:intermediate"]
+      policies:
+        +tags: ["domain:policy"]
+      commissions:
+        # Views by default so incremental filters push down to raw; the heavier
+        # reconciliation models opt into `table` in their own config() blocks.
+        +tags: ["domain:finance"]
+      clients:
+        +tags: ["domain:sales"]
+      producers:
+        +tags: ["domain:sales"]
+      claims:
+        +tags: ["domain:claims"]
+      billing:
+        +tags: ["domain:finance"]
+      sales:
+        +tags: ["domain:sales"]
+
+    marts:
+      +materialized: table
+      +tags: ["layer:marts"]
+      core:
+        +schema: core
+        +group: core
+        +tags: ["domain:core"]
+        +grants:
+          +select:
+            [
+              "DBT_DEMO_FINANCE_ANALYST",
+              "DBT_DEMO_SALES_ANALYST",
+              "DBT_DEMO_CLAIMS_ANALYST",
+              "DBT_DEMO_COMPLIANCE_ANALYST",
+            ]
+      finance:
+        +schema: finance
+        +group: finance
+        +tags: ["domain:finance"]
+        +grants:
+          +select: ["DBT_DEMO_FINANCE_ANALYST"]
+      commissions:
+        +schema: commissions
+        +group: finance
+        +tags: ["domain:finance"]
+        +grants:
+          +select: ["DBT_DEMO_FINANCE_ANALYST"]
+      policy:
+        +schema: policy
+        +group: policy
+        +tags: ["domain:policy"]
+        +grants:
+          +select: ["DBT_DEMO_FINANCE_ANALYST", "DBT_DEMO_SALES_ANALYST"]
+      claims:
+        +schema: claims
+        +group: claims
+        +tags: ["domain:claims"]
+        +grants:
+          +select: ["DBT_DEMO_CLAIMS_ANALYST", "DBT_DEMO_FINANCE_ANALYST"]
+      sales:
+        +schema: sales
+        +group: sales
+        +tags: ["domain:sales"]
+        +grants:
+          +select: ["DBT_DEMO_SALES_ANALYST"]
+      compliance:
+        +schema: compliance
+        +group: compliance
+        +tags: ["domain:compliance"]
+        +grants:
+          +select: ["DBT_DEMO_COMPLIANCE_ANALYST"]
+
+    reporting:
+      +schema: reporting
+      +materialized: table
+      +group: core
+      +tags: ["layer:reporting"]
+      +grants:
+        +select:
+          [
+            "DBT_DEMO_FINANCE_ANALYST",
+            "DBT_DEMO_SALES_ANALYST",
+            "DBT_DEMO_CLAIMS_ANALYST",
+          ]
+
+  # Package models
+  dbt_project_evaluator:
+    +schema: project_health
+    +tags: ["project_health"]
+
+seeds:
+  # dbt_project_evaluator ships a seed of documented rule exceptions; keep it with its models.
+  dbt_project_evaluator:
+    +schema: project_health
+
+snapshots:
+  insurance_dbt:
+    +schema: snapshots
+    +tags: ["layer:snapshots"]
+    +grants:
+      select: ["DBT_DEMO_CI", "DBT_DEMO_DEVELOPER"]
+
+data_tests:
+  insurance_dbt:
+    +severity: error
+
+# Print a summary of evaluator findings at the end of runs that include it.
+on-run-end:
+  - "{{ dbt_project_evaluator.print_dbt_project_evaluator_issues() }}"
