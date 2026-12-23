@@ -31,7 +31,7 @@ final as (
         producers.producer_type,
         producers.commission_split_pct,
         commissions.commission_amount as agency_commission_amount,
-        {{ to_money('commissions.commission_amount * producers.commission_split_pct') }} as producer_commission_amount,
+        {{ to_money('commissions.commission_amount * (1 - producers.commission_split_pct)') }} as producer_commission_amount,
         {{ to_money('commissions.commission_amount * (1 - producers.commission_split_pct)') }} as agency_retained_amount,
         commissions._loaded_at
     from commissions
