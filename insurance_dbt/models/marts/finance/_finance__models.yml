@@ -238,3 +238,20 @@ models:
         data_tests:
           - unique
           - not_null
+
+  - name: agg_premium_by_state
+    description: "Monthly written premium by state and line category (workshop exercise: add a model)."
+    columns:
+      - name: state_premium_key
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+      - name: state_code
+        description: "State the risk is written in."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_geography')
+                field: state_code
