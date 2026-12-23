@@ -6,7 +6,8 @@ run-name: "PR #${{ github.event.pull_request.number }} by ${{ github.actor }}: $
 #   2. slim-ci         deploy a per-PR *tester* dbt project object (--no-auto-compile), then build only
 #                      state:modified+ and --defer everything else to the latest successful prod run
 #   3. project health  dbt_project_evaluator with --warn-error: DAG / naming / docs / test coverage gate
-# Writes go to PR_<number>_* schemas inside DBT_DEMO. pr_cleanup.yml drops them when the PR closes.
+# Writes go to PR_<number>_* schemas in the DBT_DEMO_CI database; the CI role can't write to the
+# production database DBT_DEMO, only read it. pr_cleanup.yml drops them when the PR closes.
 #
 # Runs on every PR (no paths filter) so the required checks always report a status. When a PR doesn't
 # touch the dbt project, the Snowflake steps are skipped and the checks pass without using a warehouse.
@@ -57,8 +58,8 @@ jobs:
       SNOWFLAKE_ACCOUNT: ${{ vars.SNOWFLAKE_ACCOUNT }}
       SNOWFLAKE_ROLE: DBT_DEMO_CI
       SNOWFLAKE_WAREHOUSE: ${{ vars.SNOWFLAKE_WAREHOUSE }}
-      SNOWFLAKE_DATABASE: DBT_DEMO
-      SNOWFLAKE_SCHEMA: DBT_PROJECTS_CI
+      SNOWFLAKE_DATABASE: DBT_DEMO_CI
+      SNOWFLAKE_SCHEMA: DBT_PROJECTS
     steps:
       - name: Check out repository code
         uses: actions/checkout@v4
@@ -122,9 +123,9 @@ jobs:
             --default-env ci \
             --no-auto-compile
 
-      - name: List dbt project objects in DBT_DEMO.DBT_PROJECTS_CI
+      - name: List dbt project objects in DBT_DEMO_CI.DBT_PROJECTS
         if: steps.changes.outputs.dbt == 'true'
-        run: snow dbt list -x --in schema DBT_PROJECTS_CI
+        run: snow dbt list -x --in schema DBT_PROJECTS
 
       - name: Find production state
         id: state
@@ -187,8 +188,8 @@ jobs:
               echo "No changes under \`${PROJECT_DIR}/\`, so nothing was built in Snowflake."
               exit 0
             fi
-            echo "* Tester object: \`DBT_DEMO.DBT_PROJECTS_CI.${TESTER_PROJECT}\`"
-            echo "* Output schemas: \`DBT_DEMO.${SCHEMA_PREFIX}_*\`"
+            echo "* Tester object: \`DBT_DEMO_CI.DBT_PROJECTS.${TESTER_PROJECT}\`"
+            echo "* Output schemas: \`DBT_DEMO_CI.${SCHEMA_PREFIX}_*\`"
             echo "* Compared against: \`${PROD_PROJECT}\` (state available: ${{ steps.state.outputs.available }})"
             echo ""
             echo "**Build:** \`$(grep -h -o 'Done\. PASS=.*' build.log 2>/dev/null | tail -1)\`"
