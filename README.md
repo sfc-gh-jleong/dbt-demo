@@ -35,7 +35,7 @@ flowchart LR
 | **Models** | **100**: 35 staging, 28 intermediate, 31 marts, 6 reporting (including a semantic view). Also 3 SCD2 snapshots, 419 data tests (including 3 singular tests) and 3 unit tests. 13 public models have enforced contracts. |
 | **Environments** | `dev` writes to `DEV_<USER>_*` schemas, `ci` to `PR_<n>_*`, and `prod` to unprefixed schemas, all inside `DBT_DEMO`. See [`env.yml`](insurance_dbt/env.yml) and [`generate_schema_name`](insurance_dbt/macros/generate_schema_name.sql). |
 | **CI** | sqlfluff runs first. Then a per-PR tester object is deployed and only `state:modified+` is built, deferring to the latest successful prod run. Finally, `dbt_project_evaluator` runs as a `--warn-error` gate. |
-| **CD** | The deploy-only role redeploys the prod object's live version, then triggers the task graph, which runs as the transformer role. |
+| **CD** | Runs only for commits merged from a pull request (or started by hand). The deploy-only role redeploys the prod object's live version, then triggers the task graph, which runs as the transformer role. |
 | **Auth** | GitHub OIDC workload identity. No passwords, keys or PATs are stored in GitHub. |
 | **Governance** | Separate roles for deploying, transforming, CI, development, observing and each analyst domain. `SELECT` is granted from dbt `grants` config, and the observer role has MONITOR without data access. |
 | **Ops** | Snowflake task graph (freshness → build → docs), [failed-run recovery runbook](runbooks/recover_failed_run.sql), cost attribution through JSON query tags. |
@@ -65,7 +65,7 @@ insurance_dbt/          the dbt project (this folder is what gets deployed)
   models/marts/<domain>/     core, finance, commissions, policy, claims, sales, compliance
   models/reporting/          rpt_ models + sem_agency_commissions (semantic view)
   snapshots/ tests/ analyses/ macros/
-.github/workflows/      ci.yml · cd.yml · pr_cleanup.yml
+.github/workflows/      incoming_pr.yml · pr_merged.yml · pr_cleanup.yml
 deploy/                 scripts the pipelines call (grants, PR cleanup, wait for task graph)
 runbooks/               recover_failed_run.sql · governance_checks.sql
 docs/workshop/          one lab guide per workshop module
@@ -87,7 +87,8 @@ CLI, and your own copy of this repository.
    * **Environments**: `ci`, and `prod` with *Required reviewers*, limited to the `main` branch.
    * **Actions → Variables**: `SNOWFLAKE_ACCOUNT` = `<orgname>-<accountname>`, `SNOWFLAKE_WAREHOUSE` = your warehouse.
    * **Branch protection** on `main`: require the `Lint SQL` and `Slim CI build` checks.
-3. **Deploy**: push to `main` (or run the *CD · deploy to production* workflow). CD creates
+3. **Deploy**: run the *PR merged · deploy to production* workflow by hand once (*Actions → Run workflow*
+   on `main`). After that, every merged pull request deploys. CD creates
    `DBT_DEMO.DBT_PROJECTS.INSURANCE_DBT` and runs the first production build (~3 minutes).
 4. **Add the agent**: `snow sql -f setup/07_intelligence_agent.sql -D warehouse=COMPUTE_WH`
 5. **Open a pull request** (try `exercise/add-model`) and watch Slim CI build only what changed.

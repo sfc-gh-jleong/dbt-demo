@@ -69,5 +69,21 @@ ALTER USER SVC_DBT_DEMO_GH_DEPLOY SET
 ALTER USER SVC_DBT_DEMO_GH_DEPLOY SET NETWORK_POLICY = DBT_DEMO_GITHUB_ACTIONS_POLICY;
 GRANT ROLE DBT_DEMO_DEPLOYER TO USER SVC_DBT_DEMO_GH_DEPLOY;
 
+-- ---------- Authentication policy: GitHub OIDC only ----------
+-- Many accounts set an account-level policy FOR ALL SERVICE USERS that allows only key pair or PAT,
+-- which rejects these users with error 390202 (AUTHN_POLICY_AUTHN_ATTEMPT_REJECTED). A user-level
+-- policy takes precedence, so give both users one that allows exactly one way in: a workload identity
+-- token from GitHub's OIDC issuer. No password, key pair or PAT can ever be used for these users.
+USE ROLE ACCOUNTADMIN;
+CREATE AUTHENTICATION POLICY IF NOT EXISTS DBT_DEMO.DBT_PROJECTS.GITHUB_OIDC_ONLY
+  AUTHENTICATION_METHODS = ('WORKLOAD_IDENTITY')
+  WORKLOAD_IDENTITY_POLICY = (
+    ALLOWED_PROVIDERS = (OIDC)
+    ALLOWED_OIDC_ISSUERS = ('https://token.actions.githubusercontent.com')
+  )
+  COMMENT = 'dbt demo: GitHub Actions service users authenticate with GitHub OIDC only';
+ALTER USER SVC_DBT_DEMO_GH_CI     SET AUTHENTICATION POLICY DBT_DEMO.DBT_PROJECTS.GITHUB_OIDC_ONLY FORCE;
+ALTER USER SVC_DBT_DEMO_GH_DEPLOY SET AUTHENTICATION POLICY DBT_DEMO.DBT_PROJECTS.GITHUB_OIDC_ONLY FORCE;
+
 -- Verify
 SHOW USERS LIKE 'SVC_DBT_DEMO_GH_%';

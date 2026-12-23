@@ -1,18 +1,20 @@
-name: CI · Slim CI on pull requests
+name: Incoming PR · Slim CI
+run-name: "PR #${{ github.event.pull_request.number }} by ${{ github.actor }}: ${{ github.event.pull_request.title }}"
 
-# Module 3: every change to the dbt project is validated before it can merge.
-#   1. lint          sqlfluff on every model (no Snowflake connection needed)
-#   2. slim-ci       deploy a per-PR *tester* dbt project object (--no-auto-compile), then build only
-#                    state:modified+ and --defer everything else to the latest successful prod run
+# Module 3: every pull request into main is validated before it can merge.
+#   1. lint            sqlfluff on every model (no Snowflake connection needed)
+#   2. slim-ci         deploy a per-PR *tester* dbt project object (--no-auto-compile), then build only
+#                      state:modified+ and --defer everything else to the latest successful prod run
 #   3. project health  dbt_project_evaluator with --warn-error: DAG / naming / docs / test coverage gate
 # Writes go to PR_<number>_* schemas inside DBT_DEMO. pr_cleanup.yml drops them when the PR closes.
+#
+# Runs on every PR (no paths filter) so the required checks always report a status. When a PR doesn't
+# touch the dbt project, the Snowflake steps are skipped and the checks pass without using a warehouse.
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
-    paths:
-      - "insurance_dbt/**"
-      - ".github/workflows/ci.yml"
 
 concurrency:
   group: ci-pr-${{ github.event.pull_request.number }}
@@ -34,7 +36,8 @@ jobs:
     name: Lint SQL
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository code
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -57,36 +60,60 @@ jobs:
       SNOWFLAKE_DATABASE: DBT_DEMO
       SNOWFLAKE_SCHEMA: DBT_PROJECTS_CI
     steps:
+      - name: Check out repository code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history, to diff the PR against its base
+          persist-credentials: false
+
+      # Replaces a workflow-level paths filter: a filtered workflow never reports, which leaves
+      # required checks pending forever on PRs that only change docs.
+      - name: Detect dbt project changes
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --name-only "$BASE_SHA" HEAD | grep -q -E '^(insurance_dbt/|\.github/workflows/incoming_pr\.yml$)'; then
+            echo "dbt=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No changes under ${PROJECT_DIR}/: skipping the Snowflake steps."
+            echo "dbt=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Preflight
+        if: steps.changes.outputs.dbt == 'true'
         run: |
           if [ -z "$SNOWFLAKE_ACCOUNT" ] || [ -z "$SNOWFLAKE_WAREHOUSE" ]; then
             echo "::error::Set repository variables SNOWFLAKE_ACCOUNT and SNOWFLAKE_WAREHOUSE (Settings -> Secrets and variables -> Actions -> Variables)."
             exit 1
           fi
 
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
       # Packages are resolved on the runner (from package-lock.yml) and deployed with the project,
       # so the pipeline needs no external access integration in Snowflake.
       - uses: actions/setup-python@v5
+        if: steps.changes.outputs.dbt == 'true'
         with:
           python-version: "3.12"
       - name: dbt deps (on the runner)
+        if: steps.changes.outputs.dbt == 'true'
         run: |
           pip install "dbt-core~=1.12.0"
           dbt deps --project-dir "$PROJECT_DIR"
 
-      - uses: snowflakedb/snowflake-actions@v3
+      - name: Install Snowflake CLI
+        if: steps.changes.outputs.dbt == 'true'
+        uses: snowflakedb/snowflake-actions@v3
         with:
           use-oidc: true
           cli-version: "3.34"
 
+      # The -x is shorthand for --temporary-connection
       - name: Check Snowflake connection
+        if: steps.changes.outputs.dbt == 'true'
         run: snow connection test -x
 
       - name: Deploy tester dbt project object
+        if: steps.changes.outputs.dbt == 'true'
         run: |
           snow dbt deploy "$TESTER_PROJECT" -x \
             --source "$PROJECT_DIR" \
@@ -95,8 +122,13 @@ jobs:
             --default-env ci \
             --no-auto-compile
 
+      - name: List dbt project objects in DBT_DEMO.DBT_PROJECTS_CI
+        if: steps.changes.outputs.dbt == 'true'
+        run: snow dbt list -x --in schema DBT_PROJECTS_CI
+
       - name: Find production state
         id: state
+        if: steps.changes.outputs.dbt == 'true'
         run: |
           target=$(snow sql -x --format json \
             -q "select SYSTEM\$DBT_GET_LAST_SUCCESSFUL_RUN_TARGET('${PROD_PROJECT}') as t" | jq -r '.[0].T // empty')
@@ -109,7 +141,7 @@ jobs:
           fi
 
       - name: Slim CI build (state:modified+, defer to prod)
-        if: steps.state.outputs.available == 'true'
+        if: steps.changes.outputs.dbt == 'true' && steps.state.outputs.available == 'true'
         run: |
           set -o pipefail
           snow dbt execute -x \
@@ -123,7 +155,7 @@ jobs:
               --exclude package:dbt_project_evaluator | tee build.log
 
       - name: Full build (no prod state yet)
-        if: steps.state.outputs.available != 'true'
+        if: steps.changes.outputs.dbt == 'true' && steps.state.outputs.available != 'true'
         run: |
           set -o pipefail
           snow dbt execute -x \
@@ -134,6 +166,7 @@ jobs:
               --exclude package:dbt_project_evaluator | tee build.log
 
       - name: Project health gate (dbt_project_evaluator)
+        if: steps.changes.outputs.dbt == 'true'
         run: |
           set -o pipefail
           snow dbt execute -x \
@@ -150,6 +183,10 @@ jobs:
           {
             echo "### Slim CI for PR #${{ github.event.pull_request.number }}"
             echo ""
+            if [ "${{ steps.changes.outputs.dbt }}" != "true" ]; then
+              echo "No changes under \`${PROJECT_DIR}/\`, so nothing was built in Snowflake."
+              exit 0
+            fi
             echo "* Tester object: \`DBT_DEMO.DBT_PROJECTS_CI.${TESTER_PROJECT}\`"
             echo "* Output schemas: \`DBT_DEMO.${SCHEMA_PREFIX}_*\`"
             echo "* Compared against: \`${PROD_PROJECT}\` (state available: ${{ steps.state.outputs.available }})"

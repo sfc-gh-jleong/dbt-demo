@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Waits for a task graph run that started at/after a given Snowflake timestamp and fails if the
-# run failed. Used by cd.yml after EXECUTE TASK.
+# run failed. Used by pr_merged.yml after EXECUTE TASK.
 #   bash deploy/wait_for_task_graph.sh <ROOT_TASK_NAME> "<snowflake timestamp>" [timeout_minutes]
 set -euo pipefail
 
