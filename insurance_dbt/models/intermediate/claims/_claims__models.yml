@@ -1,0 +1,36 @@
+version: 2
+
+models:
+  - name: int_claims__payments_summarized
+    description: Paid-to-date indemnity and expense per claim.
+    columns:
+      - name: claim_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: int_claims__latest_reserve
+    description: Current outstanding case reserve per claim, with the initial reserve.
+    columns:
+      - name: claim_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: int_claims__enriched
+    description: Claims with policy context, adjuster, paid-to-date and outstanding reserve. Incurred = paid + reserve.
+    columns:
+      - name: claim_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: incurred_loss_amount
+        description: Paid to date plus outstanding reserve.
+        data_tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0

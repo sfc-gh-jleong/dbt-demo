@@ -1,0 +1,51 @@
+version: 2
+
+models:
+  - name: fct_policy_transactions
+    description: "Policy transactions with policy attributes. Incremental (merge on transaction_id)."
+    columns:
+      - name: transaction_id
+        description: "AMS policy transaction id."
+        data_tests:
+          - unique
+          - not_null
+      - name: transaction_type
+        description: "Transaction type."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['NEW', 'RENEW', 'ENDORSE', 'CANCEL']
+
+  - name: fct_policy_snapshot_monthly
+    description: "Month-end book of business: policies in force and earned premium."
+    columns:
+      - name: snapshot_key
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+
+  - name: fct_renewals
+    description: "Terms at or near expiration with their renewal outcome."
+    columns:
+      - name: policy_id
+        description: "Policy term surrogate key."
+        data_tests:
+          - unique
+          - not_null
+
+  - name: fct_retention
+    description: "Policy retention rate by expiration month, agency and line."
+    columns:
+      - name: retention_key
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+      - name: retention_rate
+        description: "Renewed / (renewed + lapsed) policies expiring in the month."
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+                max_value: 1

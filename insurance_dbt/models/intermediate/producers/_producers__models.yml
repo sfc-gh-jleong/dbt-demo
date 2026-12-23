@@ -1,0 +1,56 @@
+version: 2
+
+models:
+  - name: int_producers__hierarchy_flattened
+    description: Producer reporting lines flattened to manager and senior manager, with hierarchy level (1 = principal).
+    columns:
+      - name: producer_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: hierarchy_level
+        description: 1 = agency principal, 2 = reports to a principal, 3 = reports to a branch manager.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3]
+                quote: false
+
+  - name: int_producers__enriched
+    description: Producers with branch, agency, HR and hierarchy attributes.
+    columns:
+      - name: producer_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: agency_id
+        description: Agency the producer works for.
+        data_tests:
+          - not_null
+
+  - name: int_producers__license_status
+    description: Producer state licenses with expiry flags and resident-state indicator.
+    columns:
+      - name: license_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: int_producers__carrier_appointments
+    description: Current appointment status of each producer with each carrier.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['producer_id', 'carrier_id']
+    columns:
+      - name: producer_id
+        description: Producer.
+        data_tests:
+          - not_null
+      - name: carrier_id
+        description: Carrier.
+        data_tests:
+          - not_null

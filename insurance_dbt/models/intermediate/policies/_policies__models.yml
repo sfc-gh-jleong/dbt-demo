@@ -1,0 +1,89 @@
+version: 2
+
+models:
+  - name: int_policies__enriched
+    description: Policy terms enriched with agency, branch, product and line-of-business attributes. The most re-used node in the DAG.
+    columns:
+      - name: policy_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: agency_id
+        description: Agency of the producer of record.
+        data_tests:
+          - not_null
+      - name: lob_category
+        description: Personal, Commercial or Life.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Personal', 'Commercial', 'Life']
+
+  - name: int_policy_transactions__signed_premium
+    description: Policy transactions in accounting terms (signed written premium, commission type) with policy attributes.
+    columns:
+      - name: transaction_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: commission_type_code
+        description: Commission type the carrier pays on this transaction.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['NB', 'RN', 'ENDT', 'CANC']
+      - name: written_premium
+        description: Signed written premium.
+        data_tests:
+          - not_null
+
+  - name: int_policies__renewal_chain
+    description: Each policy term linked to its successor, with the renewal outcome (Renewed, Lapsed, Cancelled, Pending).
+    columns:
+      - name: policy_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: renewal_outcome
+        description: Outcome of the term at expiration.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Renewed', 'Lapsed', 'Cancelled', 'Pending']
+
+  - name: int_policies__term_status
+    description: Point-in-time status (in force, days to expiration) of each policy term as of today. Ephemeral.
+    columns:
+      - name: policy_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: int_coverages__pivoted_by_policy
+    description: Coverage counts, limits and deductibles summarized per policy term.
+    columns:
+      - name: policy_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: int_policies__monthly_in_force
+    description: One row per policy term per month in force, with monthly earned premium.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['policy_id', 'month_start']
+    columns:
+      - name: policy_id
+        description: Policy term.
+        data_tests:
+          - not_null
+      - name: month_start
+        description: First day of the month the term was in force.
+        data_tests:
+          - not_null

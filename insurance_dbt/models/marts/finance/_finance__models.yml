@@ -1,0 +1,240 @@
+version: 2
+
+models:
+  - name: fct_written_premium
+    description: "Written premium by month, agency, producer, carrier, line and business type."
+    config:
+      access: public
+      contract:
+        enforced: true
+    columns:
+      - name: written_premium_key
+        data_type: varchar
+        description: "Surrogate key of the month/agency/producer/carrier/line/business type grain."
+        data_tests:
+          - unique
+          - not_null
+      - name: transaction_month
+        data_type: date
+        description: "Accounting month of the premium transaction."
+      - name: agency_id
+        data_type: number(38,0)
+        description: "Agency surrogate key (dim_agency)."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_agency')
+                field: agency_id
+      - name: producer_id
+        data_type: number(38,0)
+        description: "Producer surrogate key (dim_producer)."
+      - name: carrier_id
+        data_type: number(38,0)
+        description: "Carrier surrogate key (dim_carrier)."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_carrier')
+                field: carrier_id
+      - name: lob_code
+        data_type: varchar
+        description: "Line of business code (dim_line_of_business)."
+      - name: business_type
+        data_type: varchar
+        description: "NB (new business) or RN (renewal)."
+      - name: commission_type_code
+        data_type: varchar
+        description: "NB, RN, ENDT (endorsement) or CANC (cancellation chargeback)."
+      - name: transaction_count
+        data_type: number(38,0)
+        description: "Number of premium transactions."
+      - name: policies_written_count
+        data_type: number(38,0)
+        description: "New and renewal terms written."
+      - name: written_premium
+        data_type: number(18,2)
+        description: "Signed written premium (USD)."
+
+  - name: fct_commission_revenue
+    description: "Commission revenue, one row per carrier statement line. Incremental (merge on statement_line_id)."
+    config:
+      access: public
+      contract:
+        enforced: true
+    columns:
+      - name: statement_line_id
+        data_type: number(38,0)
+        description: "Carrier statement line surrogate key."
+        data_tests:
+          - unique
+          - not_null
+      - name: statement_id
+        data_type: number(38,0)
+        description: "Carrier statement surrogate key."
+      - name: statement_reference
+        data_type: varchar
+        description: "Carrier statement reference."
+      - name: statement_period
+        data_type: date
+        description: "Month the carrier statement covers."
+      - name: statement_date
+        data_type: date
+        description: "Date the statement was issued."
+      - name: carrier_id
+        data_type: number(38,0)
+        description: "Carrier surrogate key (dim_carrier)."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_carrier')
+                field: carrier_id
+      - name: agency_id
+        data_type: number(38,0)
+        description: "Agency surrogate key (dim_agency)."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_agency')
+                field: agency_id
+      - name: policy_id
+        data_type: number(38,0)
+        description: "Policy term surrogate key."
+      - name: policy_number
+        data_type: varchar
+        description: "Carrier policy number."
+      - name: producer_id
+        data_type: number(38,0)
+        description: "Producer surrogate key (dim_producer)."
+      - name: lob_code
+        data_type: varchar
+        description: "Line of business code (dim_line_of_business)."
+      - name: commission_type_code
+        data_type: varchar
+        description: "NB, RN, ENDT (endorsement) or CANC (cancellation chargeback)."
+      - name: transaction_id
+        data_type: number(38,0)
+        description: "AMS policy transaction id."
+      - name: written_premium
+        data_type: number(18,2)
+        description: "Signed written premium (USD)."
+      - name: commission_rate
+        data_type: number(6,4)
+        description: "Commission rate the carrier applied."
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+                max_value: 1
+              config:
+                severity: warn
+      - name: commission_amount
+        data_type: number(18,2)
+        description: "Commission paid (USD, negative for chargebacks)."
+      - name: currency_code
+        data_type: varchar
+        description: "ISO currency code."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['USD']
+      - name: match_status
+        data_type: varchar
+        description: "Matched, Matched after cleanup or Unmatched against AMS policies."
+      - name: _loaded_at
+        data_type: timestamp_ltz
+        description: "When the source row landed in Snowflake."
+
+  - name: fct_commission_reconciliation
+    description: "Expected vs received commission per premium transaction; the monthly carrier reconciliation."
+    config:
+      access: public
+      contract:
+        enforced: true
+    columns:
+      - name: reconciliation_id
+        data_type: varchar
+        description: "Transaction id, or L<statement_line_id> for lines with no AMS transaction."
+        data_tests:
+          - unique
+          - not_null
+      - name: transaction_id
+        data_type: number(38,0)
+        description: "AMS policy transaction id."
+      - name: statement_line_id
+        data_type: number(38,0)
+        description: "Carrier statement line surrogate key."
+      - name: policy_id
+        data_type: number(38,0)
+        description: "Policy term surrogate key."
+      - name: policy_number
+        data_type: varchar
+        description: "Carrier policy number."
+      - name: agency_id
+        data_type: number(38,0)
+        description: "Agency surrogate key (dim_agency)."
+      - name: producer_id
+        data_type: number(38,0)
+        description: "Producer surrogate key (dim_producer)."
+      - name: carrier_id
+        data_type: number(38,0)
+        description: "Carrier surrogate key (dim_carrier)."
+      - name: lob_code
+        data_type: varchar
+        description: "Line of business code (dim_line_of_business)."
+      - name: commission_type_code
+        data_type: varchar
+        description: "NB, RN, ENDT (endorsement) or CANC (cancellation chargeback)."
+      - name: transaction_month
+        data_type: date
+        description: "Accounting month of the premium transaction."
+      - name: statement_period
+        data_type: date
+        description: "Month the carrier statement covers."
+      - name: written_premium
+        data_type: number(18,2)
+        description: "Signed written premium (USD)."
+      - name: expected_commission_rate
+        data_type: number(6,4)
+        description: "Contracted rate in effect for the policy."
+      - name: received_commission_rate
+        data_type: number(6,4)
+        description: "Rate the carrier actually paid."
+      - name: expected_commission_amount
+        data_type: number(18,2)
+        description: "Written premium x contracted rate."
+      - name: received_commission_amount
+        data_type: number(18,2)
+        description: "Commission on the carrier statement."
+      - name: commission_variance
+        data_type: number(18,2)
+        description: "Received minus expected commission."
+      - name: reconciliation_status
+        data_type: varchar
+        description: "Reconciled, Underpaid, Overpaid, Missing from statement, Awaiting statement or Unexpected payment."
+      - name: is_exception
+        data_type: boolean
+        description: "True when the item needs follow-up with the carrier."
+
+  - name: fct_receivables
+    description: "Open agency-billed receivables with aging bucket."
+    columns:
+      - name: invoice_id
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+      - name: balance_due
+        description: "Balance due."
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+
+  - name: fct_payments
+    description: "Customer payments received. Incremental (merge on payment_id)."
+    columns:
+      - name: payment_id
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null

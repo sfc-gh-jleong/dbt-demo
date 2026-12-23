@@ -1,0 +1,211 @@
+version: 2
+
+models:
+  - name: rpt_agency_performance
+    description: "Agency x month performance (premium, commission, in-force, retention), last 24 months."
+    config:
+      access: public
+      contract:
+        enforced: true
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+              combination_of_columns: ['agency_id', 'month_start']
+    columns:
+      - name: month_start
+        data_type: date
+        description: "First day of the month."
+        data_tests:
+          - not_null
+      - name: agency_id
+        data_type: number(38,0)
+        description: "Agency surrogate key (dim_agency)."
+        data_tests:
+          - not_null
+      - name: agency_name
+        data_type: varchar
+        description: "Agency name."
+      - name: hq_region
+        data_type: varchar
+        description: "Headquarters sales region."
+      - name: written_premium
+        data_type: number(18,2)
+        description: "Signed written premium (USD)."
+      - name: commission_revenue
+        data_type: number(18,2)
+        description: "Commission revenue (USD)."
+      - name: policies_in_force_count
+        data_type: number(38,0)
+        description: "Policies in force during the month."
+      - name: retention_rate
+        data_type: number(10,4)
+        description: "Renewed / (renewed + lapsed) policies expiring in the month."
+
+  - name: rpt_executive_kpis
+    description: "Network-wide monthly KPIs for the executive scorecard."
+    config:
+      access: public
+      contract:
+        enforced: true
+    columns:
+      - name: month_start
+        data_type: date
+        description: "First day of the month."
+        data_tests:
+          - unique
+          - not_null
+      - name: written_premium
+        data_type: number(18,2)
+        description: "Signed written premium (USD)."
+      - name: commission_revenue
+        data_type: number(18,2)
+        description: "Commission revenue (USD)."
+      - name: policies_in_force_count
+        data_type: number(38,0)
+        description: "Policies in force during the month."
+      - name: earned_premium
+        data_type: number(18,2)
+        description: "Premium earned in the month (USD)."
+      - name: incurred_loss_amount
+        data_type: number(18,2)
+        description: "Paid plus outstanding reserve on claims with a loss in the period (USD)."
+      - name: loss_ratio
+        data_type: number(10,4)
+        description: "Incurred losses / earned premium."
+      - name: retention_rate
+        data_type: number(10,4)
+        description: "Renewed / (renewed + lapsed) policies expiring in the month."
+
+  - name: rpt_carrier_scorecard
+    description: "Carrier x year scorecard: premium, commission, loss ratio and reconciliation exceptions."
+    config:
+      access: public
+      contract:
+        enforced: true
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+              combination_of_columns: ['carrier_id', 'calendar_year']
+    columns:
+      - name: calendar_year
+        data_type: number(38,0)
+        description: "Calendar year."
+        data_tests:
+          - not_null
+      - name: carrier_id
+        data_type: number(38,0)
+        description: "Carrier surrogate key (dim_carrier)."
+        data_tests:
+          - not_null
+      - name: carrier_name
+        data_type: varchar
+        description: "Carrier name."
+      - name: tier_name
+        data_type: varchar
+        description: "Carrier tier (Platinum, Gold, Silver, Bronze)."
+      - name: written_premium
+        data_type: number(18,2)
+        description: "Signed written premium (USD)."
+      - name: commission_revenue
+        data_type: number(18,2)
+        description: "Commission revenue (USD)."
+      - name: effective_commission_rate
+        data_type: number(10,4)
+        description: "Commission revenue / commissionable premium."
+      - name: loss_ratio
+        data_type: number(10,4)
+        description: "Incurred losses / earned premium."
+      - name: reconciliation_exception_count
+        data_type: number(38,0)
+        description: "Reconciliation items needing follow-up."
+      - name: reconciliation_variance_amount
+        data_type: number(18,2)
+        description: "Net variance on reconciliation exceptions (USD)."
+
+  - name: rpt_producer_leaderboard
+    description: "Trailing-12-month producer leaderboard ranked within each agency."
+    config:
+      access: public
+      contract:
+        enforced: true
+    columns:
+      - name: producer_id
+        data_type: number(38,0)
+        description: "Producer surrogate key (dim_producer)."
+        data_tests:
+          - unique
+          - not_null
+      - name: producer_name
+        data_type: varchar
+        description: "Producer full name."
+      - name: producer_type
+        data_type: varchar
+        description: "Principal, Branch Manager, Producer or Account Manager."
+      - name: agency_id
+        data_type: number(38,0)
+        description: "Agency surrogate key (dim_agency)."
+      - name: agency_name
+        data_type: varchar
+        description: "Agency name."
+      - name: new_business_premium_t12m
+        data_type: number(18,2)
+        description: "New business premium, trailing 12 months."
+      - name: renewal_premium_t12m
+        data_type: number(18,2)
+        description: "Renewal premium, trailing 12 months."
+      - name: producer_commission_t12m
+        data_type: number(18,2)
+        description: "Producer commission earned, trailing 12 months."
+      - name: quote_bind_rate_t12m
+        data_type: number(10,4)
+        description: "Bound quotes / quotes, trailing 12 months."
+      - name: agency_rank
+        data_type: number(38,0)
+        description: "Rank by new business premium within the agency."
+
+  - name: rpt_commission_variance
+    description: "Commission reconciliation exceptions by period, carrier, agency and status."
+    config:
+      access: public
+      contract:
+        enforced: true
+    columns:
+      - name: variance_key
+        data_type: varchar
+        description: "Surrogate key of the period/carrier/agency/status grain."
+        data_tests:
+          - unique
+          - not_null
+      - name: period_month
+        data_type: date
+        description: "Statement period (or transaction month when no statement yet)."
+      - name: carrier_id
+        data_type: number(38,0)
+        description: "Carrier surrogate key (dim_carrier)."
+      - name: carrier_name
+        data_type: varchar
+        description: "Carrier name."
+      - name: agency_id
+        data_type: number(38,0)
+        description: "Agency surrogate key (dim_agency)."
+      - name: agency_name
+        data_type: varchar
+        description: "Agency name."
+      - name: reconciliation_status
+        data_type: varchar
+        description: "Reconciled, Underpaid, Overpaid, Missing from statement, Awaiting statement or Unexpected payment."
+      - name: exception_count
+        data_type: number(38,0)
+        description: "Number of reconciliation exceptions."
+      - name: expected_commission_amount
+        data_type: number(18,2)
+        description: "Written premium x contracted rate."
+      - name: received_commission_amount
+        data_type: number(18,2)
+        description: "Commission on the carrier statement."
+      - name: commission_variance
+        data_type: number(18,2)
+        description: "Received minus expected commission."
+
+  - name: sem_agency_commissions
+    description: "Semantic view over commission revenue and written premium for Cortex Analyst / Snowflake Intelligence."

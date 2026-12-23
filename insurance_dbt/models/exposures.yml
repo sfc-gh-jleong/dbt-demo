@@ -1,0 +1,40 @@
+version: 2
+
+# Downstream consumers. `dbt ls --select +exposure:finance_commission_dashboard` shows everything
+# a dashboard depends on: handy for impact analysis in a PR.
+exposures:
+  - name: finance_commission_dashboard
+    label: Finance - Commission Reconciliation
+    type: dashboard
+    maturity: high
+    description: Monthly carrier commission reconciliation and agency performance, used by agency accounting.
+    owner:
+      name: Finance Analytics
+      email: finance-analytics@agencynetwork.example
+    depends_on:
+      - ref('rpt_commission_variance')
+      - ref('rpt_carrier_scorecard')
+      - ref('rpt_agency_performance')
+
+  - name: executive_scorecard
+    label: Executive Scorecard
+    type: dashboard
+    maturity: medium
+    description: Network KPIs (premium, commission, retention, loss ratio) and the producer leaderboard.
+    owner:
+      name: Data Platform
+      email: data-platform@agencynetwork.example
+    depends_on:
+      - ref('rpt_executive_kpis')
+      - ref('rpt_producer_leaderboard')
+
+  - name: agency_commissions_agent
+    label: Agency Commissions Analyst (Snowflake Intelligence)
+    type: application
+    maturity: medium
+    description: Cortex Agent that answers commission and premium questions in natural language over sem_agency_commissions.
+    owner:
+      name: Data Platform
+      email: data-platform@agencynetwork.example
+    depends_on:
+      - ref('sem_agency_commissions')

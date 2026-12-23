@@ -1,0 +1,314 @@
+version: 2
+
+models:
+  - name: dim_date
+    description: "Calendar dimension from the year before the first policy through one year ahead."
+    config:
+      access: public
+      contract:
+        enforced: true
+    columns:
+      - name: date_day
+        data_type: date
+        description: "Calendar date."
+        data_tests:
+          - unique
+          - not_null
+      - name: month_start_date
+        data_type: date
+        description: "First day of the month."
+      - name: quarter_start_date
+        data_type: date
+        description: "First day of the quarter."
+      - name: year_number
+        data_type: number(38,0)
+        description: "Calendar year."
+      - name: quarter_number
+        data_type: number(38,0)
+        description: "Calendar quarter (1-4)."
+      - name: month_number
+        data_type: number(38,0)
+        description: "Calendar month (1-12)."
+      - name: month_name
+        data_type: varchar
+        description: "Three-letter month name."
+      - name: day_of_week_number
+        data_type: number(38,0)
+        description: "ISO day of week (1 = Monday)."
+      - name: day_name
+        data_type: varchar
+        description: "Three-letter day name."
+      - name: is_weekend
+        data_type: boolean
+        description: "True on Saturday and Sunday."
+      - name: is_month_end
+        data_type: boolean
+        description: "True on the last day of the month."
+
+  - name: dim_agency
+    description: "One row per agency in the network with headquarters region and current size."
+    config:
+      access: public
+      contract:
+        enforced: true
+    columns:
+      - name: agency_id
+        data_type: number(38,0)
+        description: "Agency surrogate key (dim_agency)."
+        data_tests:
+          - unique
+          - not_null
+      - name: agency_code
+        data_type: varchar
+        description: "Short agency code used on carrier statements."
+      - name: agency_name
+        data_type: varchar
+        description: "Agency name."
+      - name: agency_type
+        data_type: varchar
+        description: "Independent or Cluster agency."
+      - name: hq_state_code
+        data_type: varchar
+        description: "Headquarters state code."
+      - name: hq_state_name
+        data_type: varchar
+        description: "Headquarters state name."
+      - name: hq_region
+        data_type: varchar
+        description: "Headquarters sales region."
+      - name: founded_date
+        data_type: date
+        description: "Date the agency was founded."
+      - name: agency_status
+        data_type: varchar
+        description: "Operating status."
+      - name: branch_count
+        data_type: number(38,0)
+        description: "Number of branch offices."
+      - name: active_producer_count
+        data_type: number(38,0)
+        description: "Number of currently employed producers."
+
+  - name: dim_branch
+    description: "One row per branch office with agency and region."
+    columns:
+      - name: branch_id
+        description: "Branch surrogate key."
+        data_tests:
+          - unique
+          - not_null
+      - name: agency_id
+        description: "Agency surrogate key (dim_agency)."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_agency')
+                field: agency_id
+
+  - name: dim_producer
+    description: "One row per producer: hierarchy, licensing and carrier appointments."
+    config:
+      access: public
+      contract:
+        enforced: true
+    columns:
+      - name: producer_id
+        data_type: number(38,0)
+        description: "Producer surrogate key (dim_producer)."
+        data_tests:
+          - unique
+          - not_null
+      - name: producer_code
+        data_type: varchar
+        description: "Producer code."
+      - name: producer_name
+        data_type: varchar
+        description: "Producer full name."
+      - name: producer_type
+        data_type: varchar
+        description: "Principal, Branch Manager, Producer or Account Manager."
+      - name: producer_status
+        data_type: varchar
+        description: "Active or Terminated."
+      - name: is_active
+        data_type: boolean
+        description: "True while active."
+      - name: hire_date
+        data_type: date
+        description: "Hire date."
+      - name: termination_date
+        data_type: date
+        description: "Termination date."
+      - name: tenure_years
+        data_type: number(38,0)
+        description: "Whole years since hire."
+      - name: commission_split_pct
+        data_type: number(6,4)
+        description: "Share of the agency commission paid to the producer."
+      - name: branch_id
+        data_type: number(38,0)
+        description: "Branch surrogate key."
+      - name: branch_name
+        data_type: varchar
+        description: "Branch name."
+      - name: agency_id
+        data_type: number(38,0)
+        description: "Agency surrogate key (dim_agency)."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_agency')
+                field: agency_id
+      - name: agency_name
+        data_type: varchar
+        description: "Agency name."
+      - name: manager_producer_id
+        data_type: number(38,0)
+        description: "Direct manager (producer id)."
+      - name: hierarchy_level
+        data_type: number(38,0)
+        description: "1 = principal, 2 = reports to principal, 3 = reports to branch manager."
+      - name: license_count
+        data_type: number(38,0)
+        description: "State licenses held."
+      - name: expired_license_count
+        data_type: number(38,0)
+        description: "State licenses that have expired."
+      - name: has_active_resident_license
+        data_type: boolean
+        description: "True if the producer holds an unexpired resident-state license."
+      - name: active_appointment_count
+        data_type: number(38,0)
+        description: "Carriers the producer is appointed with."
+
+  - name: dim_client
+    description: "One row per master client (duplicates resolved). PII is excluded; use the age band."
+    columns:
+      - name: client_id
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+      - name: client_segment
+        description: "Client segment."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Inactive', 'Key Account', 'Multi-line', 'Mono-line']
+
+  - name: dim_carrier
+    description: "One row per carrier with tier, contingent bonus rate and product footprint."
+    config:
+      access: public
+      contract:
+        enforced: true
+    columns:
+      - name: carrier_id
+        data_type: number(38,0)
+        description: "Carrier surrogate key (dim_carrier)."
+        data_tests:
+          - unique
+          - not_null
+      - name: carrier_name
+        data_type: varchar
+        description: "Carrier name."
+      - name: am_best_rating
+        data_type: varchar
+        description: "AM Best financial strength rating."
+      - name: tier_code
+        data_type: varchar
+        description: "Carrier tier code."
+      - name: tier_name
+        data_type: varchar
+        description: "Carrier tier (Platinum, Gold, Silver, Bronze)."
+      - name: contingent_bonus_rate
+        data_type: number(6,4)
+        description: "Contingent bonus rate for the tier."
+      - name: hq_state_code
+        data_type: varchar
+        description: "Headquarters state code."
+      - name: naic_code
+        data_type: varchar
+        description: "NAIC company code."
+      - name: is_active
+        data_type: boolean
+        description: "True while active."
+      - name: product_count
+        data_type: number(38,0)
+        description: "Number of carrier products."
+      - name: lob_codes
+        data_type: varchar
+        description: "Lines of business the carrier writes."
+
+  - name: dim_product
+    description: "One row per carrier product."
+    columns:
+      - name: product_id
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+      - name: carrier_id
+        description: "Carrier surrogate key (dim_carrier)."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_carrier')
+                field: carrier_id
+
+  - name: dim_line_of_business
+    description: "One row per line of business with typical commission rates."
+    config:
+      access: public
+      contract:
+        enforced: true
+    columns:
+      - name: lob_code
+        data_type: varchar
+        description: "Line of business code (dim_line_of_business)."
+        data_tests:
+          - unique
+          - not_null
+      - name: lob_name
+        data_type: varchar
+        description: "Line of business name."
+      - name: lob_category
+        data_type: varchar
+        description: "Personal, Commercial or Life."
+      - name: nb_base_commission_rate
+        data_type: number(6,4)
+        description: "Typical new business commission rate."
+      - name: rn_base_commission_rate
+        data_type: number(6,4)
+        description: "Typical renewal commission rate."
+      - name: avg_annual_premium
+        data_type: number(18,2)
+        description: "Typical annual premium."
+      - name: carrier_count
+        data_type: number(38,0)
+        description: "Carriers that write the line."
+
+  - name: dim_policy
+    description: "One row per policy term: attributes, renewal outcome, in-force status and coverages."
+    columns:
+      - name: policy_id
+        description: "Policy term surrogate key."
+        data_tests:
+          - unique
+          - not_null
+      - name: agency_id
+        description: "Agency surrogate key (dim_agency)."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_agency')
+                field: agency_id
+
+  - name: dim_geography
+    description: "One row per state with the network's branch and client footprint."
+    columns:
+      - name: state_code
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null

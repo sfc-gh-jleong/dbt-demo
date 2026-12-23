@@ -1,0 +1,26 @@
+version: 2
+
+models:
+  - name: int_invoices__totals
+    description: Invoice totals by line type, payments applied, balance due and payment timeliness.
+    columns:
+      - name: invoice_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: int_invoices__aging
+    description: Receivables aging bucket for each non-void invoice as of today.
+    columns:
+      - name: invoice_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: aging_bucket
+        description: Paid, Current, 1-30, 31-60, 61-90 or 90+ days past due.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Paid', 'Current', '1-30', '31-60', '61-90', '90+']

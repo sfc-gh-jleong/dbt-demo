@@ -1,0 +1,49 @@
+version: 2
+
+models:
+  - name: fct_producer_commission_payouts
+    description: "Producer share of each commission line. Incremental (merge on statement_line_id)."
+    columns:
+      - name: statement_line_id
+        description: "Carrier statement line surrogate key."
+        data_tests:
+          - unique
+          - not_null
+      - name: producer_id
+        description: "Producer surrogate key (dim_producer)."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_producer')
+                field: producer_id
+
+  - name: fct_override_commissions
+    description: "Manager override commission per statement line."
+    columns:
+      - name: statement_line_id
+        description: "Carrier statement line surrogate key."
+        data_tests:
+          - unique
+          - not_null
+      - name: override_producer_id
+        description: "Override producer id."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_producer')
+                field: producer_id
+
+  - name: agg_commission_by_carrier_month
+    description: "Monthly commission revenue by carrier and agency with effective rate."
+    columns:
+      - name: carrier_month_key
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+      - name: statement_line_count
+        description: "Statement line count."
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 1

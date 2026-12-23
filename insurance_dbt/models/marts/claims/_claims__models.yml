@@ -1,0 +1,51 @@
+version: 2
+
+models:
+  - name: fct_claims
+    description: "One row per claim with paid, reserved and incurred amounts."
+    columns:
+      - name: claim_id
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+      - name: claim_status
+        description: "Claim status."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Open', 'Closed']
+
+  - name: fct_claim_payments
+    description: "Claim payments with claim context. Incremental (merge on claim_payment_id)."
+    columns:
+      - name: claim_payment_id
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+
+  - name: fct_claim_reserves
+    description: "Claim reserve postings with claim context."
+    columns:
+      - name: reserve_id
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+
+  - name: agg_loss_ratio
+    description: "Calendar-year loss ratio by carrier and line of business."
+    columns:
+      - name: loss_ratio_key
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+      - name: loss_ratio
+        description: "Incurred losses / earned premium."
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+                max_value: 10

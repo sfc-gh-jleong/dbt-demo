@@ -1,0 +1,58 @@
+version: 2
+
+models:
+  - name: int_clients__deduplicated
+    description: Every client record mapped to a master client (duplicates from the legacy AMS migration share a master).
+    columns:
+      - name: client_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: master_client_id
+        description: Surviving client id for the duplicate group.
+        data_tests:
+          - not_null
+
+  - name: int_clients__primary_contact
+    description: Client contact methods pivoted into email / phone / mobile columns.
+    columns:
+      - name: client_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: int_clients__with_location
+    description: Master client records with primary location, region and contactability.
+    columns:
+      - name: client_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: int_clients__policy_tenure
+    description: Book-of-business metrics per master client (first policy, active lines, premium).
+    columns:
+      - name: client_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+
+unit_tests:
+  - name: test_legacy_duplicates_roll_up_to_earliest_record
+    description: A legacy-migration copy (same email and name, created later) maps to the original client.
+    model: int_clients__deduplicated
+    given:
+      - input: ref('stg_ams__clients')
+        rows:
+          - {client_id: 1, client_name: Ana Lopez, email: ana@example.com, created_at: '2020-01-01 00:00:00', source_system: AMS360}
+          - {client_id: 2, client_name: ANA LOPEZ, email: ana@example.com, created_at: '2020-01-04 00:00:00', source_system: LEGACY_AMS}
+          - {client_id: 3, client_name: Bo Chen, email: bo@example.com, created_at: '2021-05-01 00:00:00', source_system: AMS360}
+    expect:
+      rows:
+        - {client_id: 1, master_client_id: 1, is_master_record: true}
+        - {client_id: 2, master_client_id: 1, is_master_record: false}
+        - {client_id: 3, master_client_id: 3, is_master_record: true}

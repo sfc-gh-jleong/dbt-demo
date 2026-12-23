@@ -1,0 +1,26 @@
+version: 2
+
+models:
+  - name: int_opportunities__enriched
+    description: Opportunities with lead source, campaign attribution and sales activity counts.
+    columns:
+      - name: opportunity_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: opportunity_type
+        description: New prospect (from a lead) or Cross-sell (existing client).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['New prospect', 'Cross-sell']
+
+  - name: int_quotes__conversion
+    description: Quotes with the policy they bound into and days to bind.
+    columns:
+      - name: quote_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null

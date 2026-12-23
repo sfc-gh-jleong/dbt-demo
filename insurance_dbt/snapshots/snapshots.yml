@@ -1,0 +1,33 @@
+version: 2
+
+# SCD Type 2 history (optional topic "Snapshots & SCD Type 2").
+# Snapshots read the staging views (renamed + typed) and use the timestamp strategy on updated_at.
+# simulate_new_day() changes policy statuses, moves producers between branches and edits
+# commission rates in place, so each run of `dbt snapshot` captures real history.
+snapshots:
+  - name: snp_ams__policies
+    description: History of policy term status changes (Active -> Expired / Cancelled).
+    relation: ref('stg_ams__policies')
+    config:
+      unique_key: policy_id
+      strategy: timestamp
+      updated_at: updated_at
+      dbt_valid_to_current: "'9999-12-31'::timestamp_ntz"
+
+  - name: snp_ams__producers
+    description: History of producer branch assignments and status.
+    relation: ref('stg_ams__producers')
+    config:
+      unique_key: producer_id
+      strategy: timestamp
+      updated_at: updated_at
+      dbt_valid_to_current: "'9999-12-31'::timestamp_ntz"
+
+  - name: snp_carrier__commission_schedules
+    description: History of in-place edits to contracted commission rates.
+    relation: ref('stg_carrier__commission_schedules')
+    config:
+      unique_key: schedule_id
+      strategy: timestamp
+      updated_at: updated_at
+      dbt_valid_to_current: "'9999-12-31'::timestamp_ntz"

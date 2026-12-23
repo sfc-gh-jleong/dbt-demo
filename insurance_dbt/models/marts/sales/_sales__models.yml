@@ -1,0 +1,45 @@
+version: 2
+
+models:
+  - name: fct_quotes
+    description: "One row per quote with bind outcome."
+    columns:
+      - name: quote_id
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+
+  - name: fct_sales_pipeline
+    description: "One row per sales opportunity with attribution and activity."
+    columns:
+      - name: opportunity_id
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+
+  - name: agg_producer_scorecard
+    description: "Producer x month production, commission, quoting and pipeline."
+    columns:
+      - name: scorecard_key
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+      - name: quote_bind_rate
+        description: "Quote bind rate."
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+                max_value: 1
+
+  - name: agg_client_360
+    description: "One row per client: book of business, claims and open balance."
+    columns:
+      - name: client_id
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null

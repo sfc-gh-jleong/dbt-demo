@@ -1,0 +1,17 @@
+version: 2
+
+models:
+  - name: fct_producer_license_compliance
+    description: "Producer x state with in-force business: licensed and appointed to write it?"
+    columns:
+      - name: compliance_key
+        description: "Primary key."
+        data_tests:
+          - unique
+          - not_null
+      - name: compliance_status
+        description: "Compliance status."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Compliant', 'Expired license', 'No license in state', 'Missing carrier appointment']
