@@ -1,11 +1,18 @@
-name: CD · deploy to production
+name: PR merged · deploy to production
+run-name: "Deploy to production (${{ github.event_name }} by ${{ github.actor }})"
 
-# Module 3: a merge to main is the only way code reaches production.
+# Module 3: a merged pull request is the only way code reaches production.
+#   0. gate     continue only if the commit on main came from a merged PR (or the run was started by hand)
 #   1. deploy   redeploy the prod dbt project object's live version as DBT_DEMO_DEPLOYER
 #               (deploy-only: it owns the object but has no privileges on any data)
 #   2. grants   USAGE for the task owner, MONITOR for CI / developers / on-call
 #   3. run      EXECUTE TASK on the prod task graph -> runs as DBT_DEMO_TRANSFORMER, then wait for it
-# The `prod` GitHub environment should require a reviewer (Settings -> Environments).
+# The `prod` GitHub environment should require a reviewer and allow only the `main` branch.
+#
+# Why `push` and not `pull_request: closed` (the trigger in the getting-started tutorial): a closed-PR run
+# executes in the context of the PR's source branch, so the `prod` environment's "main only" deployment
+# branch rule would reject it. A push to main runs on refs/heads/main; the gate job keeps the
+# "merged PRs only" behaviour.
 
 on:
   push:
@@ -13,8 +20,8 @@ on:
     paths:
       - "insurance_dbt/**"
       - "deploy/**"
-      - ".github/workflows/cd.yml"
-  workflow_dispatch:
+      - ".github/workflows/pr_merged.yml"
+  workflow_dispatch: # manual redeploy; the `prod` environment still limits it to main
 
 concurrency:
   group: cd-prod
@@ -22,6 +29,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read # gate: look up the PR a commit was merged from
   id-token: write
 
 env:
@@ -31,8 +39,38 @@ env:
   ROOT_TASK: T_INSURANCE_DBT_ROOT
 
 jobs:
+  gate:
+    name: Check source
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.source.outputs.deploy }}
+      pr: ${{ steps.source.outputs.pr }}
+    steps:
+      - name: Was this commit merged from a pull request?
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "Manual run by ${GITHUB_ACTOR}: deploying ${GITHUB_SHA::7}."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          pr=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" \
+            --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0].number // empty')
+          if [ -n "$pr" ]; then
+            echo "Commit ${GITHUB_SHA::7} was merged from PR #${pr}."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "pr=${pr}" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Commit ${GITHUB_SHA::7} was pushed to main directly, not merged from a pull request. Skipping the production deploy. Run this workflow by hand to deploy it anyway."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
   deploy:
     name: Deploy prod dbt project
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment: prod # must match the OIDC SUBJECT of SVC_DBT_DEMO_GH_DEPLOY
     env:
@@ -49,7 +87,8 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - name: Check out repository code
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
 
@@ -61,11 +100,13 @@ jobs:
           pip install "dbt-core~=1.12.0"
           dbt deps --project-dir "$PROJECT_DIR"
 
-      - uses: snowflakedb/snowflake-actions@v3
+      - name: Install Snowflake CLI
+        uses: snowflakedb/snowflake-actions@v3
         with:
           use-oidc: true
           cli-version: "3.34"
 
+      # The -x is shorthand for --temporary-connection
       - name: Check Snowflake connection
         run: snow connection test -x
 
@@ -79,6 +120,9 @@ jobs:
             --default-target prod \
             --default-env prod \
             --no-auto-compile
+
+      - name: List dbt project objects in DBT_DEMO.DBT_PROJECTS
+        run: snow dbt list -x --in schema DBT_PROJECTS
 
       - name: Apply object grants
         run: snow sql -x -f deploy/post_deploy_grants.sql
@@ -95,7 +139,12 @@ jobs:
           {
             echo "### Production deploy"
             echo ""
-            echo "* Object: \`DBT_DEMO.DBT_PROJECTS.${PROD_PROJECT_NAME}\` (dbt ${DBT_VERSION}, commit \`${GITHUB_SHA::7}\`)"
+            if [ -n "${{ needs.gate.outputs.pr }}" ]; then
+              echo "* Source: PR #${{ needs.gate.outputs.pr }}, merge commit \`${GITHUB_SHA::7}\`"
+            else
+              echo "* Source: manual run by ${GITHUB_ACTOR}, commit \`${GITHUB_SHA::7}\`"
+            fi
+            echo "* Object: \`DBT_DEMO.DBT_PROJECTS.${PROD_PROJECT_NAME}\` (dbt ${DBT_VERSION})"
             echo "* Run: task graph \`${ROOT_TASK}\` (source freshness -> build -> docs generate) as DBT_DEMO_TRANSFORMER"
             echo ""
             echo "Inspect in Snowsight: **Transformation -> dbt Projects -> INSURANCE_DBT**"

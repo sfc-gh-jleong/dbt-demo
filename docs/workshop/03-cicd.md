@@ -7,7 +7,7 @@
 feature branch ─► PR ─► CI: lint ─► deploy tester object (--no-auto-compile)
                           ─► Slim CI: build state:modified+ --defer --state (prod artifacts)
                           ─► project health gate (dbt_project_evaluator --warn-error)
-               ─► checks green + review ─► merge ─► CD: deploy prod object ─► EXECUTE TASK ─► wait
+               ─► checks green + review ─► merge ─► CD: merged-PR gate ─► deploy prod object ─► EXECUTE TASK ─► wait
 PR closed ─► cleanup: drop tester object + PR_<n>_* schemas
 ```
 
@@ -15,9 +15,22 @@ PR closed ─► cleanup: drop tester object + PR_<n>_* schemas
 
 | Workflow | Trigger | Runs as | What it does |
 |---|---|---|---|
-| [`ci.yml`](../../.github/workflows/ci.yml) | pull request to `main` | `SVC_DBT_DEMO_GH_CI` → `DBT_DEMO_CI` (env `ci`) | Lint; deploy `DBT_DEMO.DBT_PROJECTS_CI.INSURANCE_DBT_PR_<n>`; Slim CI build into `PR_<n>_*`; evaluator gate. |
-| [`cd.yml`](../../.github/workflows/cd.yml) | push to `main`, manual | `SVC_DBT_DEMO_GH_DEPLOY` → `DBT_DEMO_DEPLOYER` (env `prod`) | `snow dbt deploy INSURANCE_DBT --no-auto-compile`; grants; `EXECUTE TASK`; wait for the graph. |
-| [`pr_cleanup.yml`](../../.github/workflows/pr_cleanup.yml) | PR closed | `DBT_DEMO_CI` | Drops the tester object and the PR's schemas. |
+| [`incoming_pr.yml`](../../.github/workflows/incoming_pr.yml) | PR to `main` opened / updated / reopened | `SVC_DBT_DEMO_GH_CI` → `DBT_DEMO_CI` (env `ci`) | Lint; deploy `DBT_DEMO.DBT_PROJECTS_CI.INSURANCE_DBT_PR_<n>`; Slim CI build into `PR_<n>_*`; evaluator gate. |
+| [`pr_merged.yml`](../../.github/workflows/pr_merged.yml) | commit merged to `main` from a PR, or manual | `SVC_DBT_DEMO_GH_DEPLOY` → `DBT_DEMO_DEPLOYER` (env `prod`) | Gate (merged PR?); `snow dbt deploy INSURANCE_DBT --no-auto-compile`; grants; `EXECUTE TASK`; wait for the graph. |
+| [`pr_cleanup.yml`](../../.github/workflows/pr_cleanup.yml) | PR closed (merged or not) | `DBT_DEMO_CI` | Drops the tester object and the PR's schemas. |
+
+The file names and step layout follow Snowflake's
+[CI/CD tutorial](https://docs.snowflake.com/en/user-guide/tutorials/dbt-projects-on-snowflake-ci-cd-tutorial)
+(`incoming_pr.yml` / `pr_merged.yml`). Two deliberate differences:
+
+* **Production triggers on `push` to `main`, not `pull_request: closed`.** A closed-PR run executes in the
+  context of the PR's *source* branch, so the `prod` environment's "only `main`" deployment-branch rule
+  would reject it. The `Check source` job keeps the tutorial's behaviour: it looks up the PR the commit
+  was merged from and skips the deploy for a direct push. Starting the workflow by hand is the escape hatch
+  for redeploys, and the `prod` environment still limits it to `main`.
+* **CI has no paths filter.** A path-filtered workflow never reports a status, so a docs-only PR would
+  wait forever on the required checks. Instead, `Slim CI build` checks whether `insurance_dbt/` changed and,
+  if not, skips the Snowflake steps and passes without using a warehouse.
 
 Key details:
 
