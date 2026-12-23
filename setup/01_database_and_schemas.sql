@@ -1,18 +1,26 @@
 -- =============================================================================
--- 01 · Database, schemas and schema-level grants       (Workshop Modules 1 + 4)
+-- 01 · Databases, schemas and schema-level grants      (Workshop Modules 1 + 4)
 -- =============================================================================
 --   snow sql -f setup/01_database_and_schemas.sql
+--
+-- Two databases:
+--   DBT_DEMO     production: raw data, prod dbt output, prod dbt project object, developer sandboxes
+--   DBT_DEMO_CI  throwaway pull-request environments. CI can write only here and reads DBT_DEMO,
+--                so a pipeline can never create or change anything in the production database.
 --
 -- Schema layout inside DBT_DEMO
 --   RAW_*            landing zone for the 7 simulated source systems   (owner: ADMIN)
 --   STAGING .. REPORTING, SNAPSHOTS, PROJECT_HEALTH
 --                    prod dbt output                                   (owner: TRANSFORMER)
 --   DBT_PROJECTS     prod dbt project object, task graph, network rule  (owner: ADMIN)
---   DBT_PROJECTS_CI  per-PR tester dbt project objects                  (owner: ADMIN)
 --   AGENTS           Snowflake Intelligence agent                       (owner: ADMIN)
 --   PUBLIC           connection-default schema in the dbt profile; dbt never writes here
 --   DEV_<USER>_*     created on demand by developers (dbt creates them)
---   PR_<N>_*         created on demand by CI, dropped when the PR closes
+--
+-- Schema layout inside DBT_DEMO_CI
+--   DBT_PROJECTS     per-PR tester dbt project objects                  (owner: ADMIN)
+--   PUBLIC           connection-default schema of the dbt `ci` target
+--   PR_<N>_*         created on demand by CI, dropped when the PR closes (owner: CI)
 -- =============================================================================
 
 USE ROLE SYSADMIN;
@@ -33,7 +41,6 @@ CREATE SCHEMA IF NOT EXISTS DBT_DEMO.RAW_REF     COMMENT = 'Reference data (line
 
 -- ---------- Platform schemas ----------
 CREATE SCHEMA IF NOT EXISTS DBT_DEMO.DBT_PROJECTS    COMMENT = 'Prod dbt project object + task graph';
-CREATE SCHEMA IF NOT EXISTS DBT_DEMO.DBT_PROJECTS_CI COMMENT = 'Per-PR tester dbt project objects';
 CREATE SCHEMA IF NOT EXISTS DBT_DEMO.AGENTS          COMMENT = 'Snowflake Intelligence agents';
 
 -- ---------- dbt-managed prod schemas (owned by the transformer) ----------
@@ -78,13 +85,11 @@ GRANT USAGE ON DATABASE DBT_DEMO TO ROLE DBT_DEMO_SALES_ANALYST;
 GRANT USAGE ON DATABASE DBT_DEMO TO ROLE DBT_DEMO_CLAIMS_ANALYST;
 GRANT USAGE ON DATABASE DBT_DEMO TO ROLE DBT_DEMO_COMPLIANCE_ANALYST;
 
--- CI creates PR_<n>_* schemas; developers create DEV_<user>_* schemas.
-GRANT CREATE SCHEMA ON DATABASE DBT_DEMO TO ROLE DBT_DEMO_CI;
+-- Developers create DEV_<user>_* schemas. CI gets no CREATE SCHEMA here (see DBT_DEMO_CI below).
 GRANT CREATE SCHEMA ON DATABASE DBT_DEMO TO ROLE DBT_DEMO_DEVELOPER;
 
--- ---------- PUBLIC: connection-default schema for every dbt target ----------
+-- ---------- PUBLIC: connection-default schema of the dev and prod dbt targets ----------
 GRANT USAGE ON SCHEMA DBT_DEMO.PUBLIC TO ROLE DBT_DEMO_TRANSFORMER;
-GRANT USAGE ON SCHEMA DBT_DEMO.PUBLIC TO ROLE DBT_DEMO_CI;
 GRANT USAGE ON SCHEMA DBT_DEMO.PUBLIC TO ROLE DBT_DEMO_DEVELOPER;
 
 -- ---------- Raw: read-only for every role that runs dbt ----------
@@ -174,16 +179,35 @@ GRANT USAGE ON SCHEMA DBT_DEMO.DBT_PROJECTS TO ROLE DBT_DEMO_CI;
 GRANT USAGE ON SCHEMA DBT_DEMO.DBT_PROJECTS TO ROLE DBT_DEMO_DEVELOPER;
 GRANT USAGE ON SCHEMA DBT_DEMO.DBT_PROJECTS TO ROLE DBT_DEMO_OBSERVER;
 
--- DBT_PROJECTS_CI: CI creates one tester object per PR.
-GRANT USAGE ON SCHEMA DBT_DEMO.DBT_PROJECTS_CI TO ROLE DBT_DEMO_CI;
-GRANT CREATE DBT PROJECT ON SCHEMA DBT_DEMO.DBT_PROJECTS_CI TO ROLE DBT_DEMO_CI;
-GRANT CREATE STAGE ON SCHEMA DBT_DEMO.DBT_PROJECTS_CI TO ROLE DBT_DEMO_CI;
-GRANT USAGE ON SCHEMA DBT_DEMO.DBT_PROJECTS_CI TO ROLE DBT_DEMO_DEVELOPER;
-
--- Developers can also deploy their own dev objects from Workspaces into DBT_PROJECTS_CI.
-GRANT CREATE DBT PROJECT ON SCHEMA DBT_DEMO.DBT_PROJECTS_CI TO ROLE DBT_DEMO_DEVELOPER;
-
 -- AGENTS: analysts use the agent (USAGE on the agent itself is granted in 07_intelligence_agent.sql).
 GRANT USAGE ON SCHEMA DBT_DEMO.AGENTS TO ROLE DBT_DEMO_FINANCE_ANALYST;
 GRANT USAGE ON SCHEMA DBT_DEMO.AGENTS TO ROLE DBT_DEMO_SALES_ANALYST;
 GRANT USAGE ON SCHEMA DBT_DEMO.AGENTS TO ROLE DBT_DEMO_CLAIMS_ANALYST;
+
+-- =============================================================================
+-- DBT_DEMO_CI: pull-request environments (Module 3: Slim CI, Module 4: separation of duties)
+-- =============================================================================
+USE ROLE SYSADMIN;
+CREATE DATABASE IF NOT EXISTS DBT_DEMO_CI COMMENT = 'dbt demo: throwaway pull-request environments (Slim CI)';
+GRANT OWNERSHIP ON DATABASE DBT_DEMO_CI TO ROLE DBT_DEMO_ADMIN COPY CURRENT GRANTS;
+GRANT OWNERSHIP ON SCHEMA DBT_DEMO_CI.PUBLIC TO ROLE DBT_DEMO_ADMIN COPY CURRENT GRANTS;
+
+USE ROLE DBT_DEMO_ADMIN;
+CREATE SCHEMA IF NOT EXISTS DBT_DEMO_CI.DBT_PROJECTS COMMENT = 'Per-PR tester dbt project objects';
+
+USE ROLE SECURITYADMIN;
+-- CI: creates and owns PR_<n>_* schemas (dropped by pr_cleanup.yml) and one tester object per PR
+-- (snow dbt deploy also creates a temporary upload stage).
+GRANT USAGE ON DATABASE DBT_DEMO_CI TO ROLE DBT_DEMO_CI;
+GRANT CREATE SCHEMA ON DATABASE DBT_DEMO_CI TO ROLE DBT_DEMO_CI;
+GRANT USAGE ON SCHEMA DBT_DEMO_CI.PUBLIC TO ROLE DBT_DEMO_CI;
+GRANT USAGE ON SCHEMA DBT_DEMO_CI.DBT_PROJECTS TO ROLE DBT_DEMO_CI;
+GRANT CREATE DBT PROJECT ON SCHEMA DBT_DEMO_CI.DBT_PROJECTS TO ROLE DBT_DEMO_CI;
+GRANT CREATE STAGE ON SCHEMA DBT_DEMO_CI.DBT_PROJECTS TO ROLE DBT_DEMO_CI;
+
+-- Developers: review a PR's output (object SELECT comes from the dbt `grants` config) and deploy
+-- their own dev objects from Workspaces into DBT_DEMO_CI.DBT_PROJECTS.
+GRANT USAGE ON DATABASE DBT_DEMO_CI TO ROLE DBT_DEMO_DEVELOPER;
+GRANT USAGE ON FUTURE SCHEMAS IN DATABASE DBT_DEMO_CI TO ROLE DBT_DEMO_DEVELOPER;
+GRANT USAGE ON SCHEMA DBT_DEMO_CI.DBT_PROJECTS TO ROLE DBT_DEMO_DEVELOPER;
+GRANT CREATE DBT PROJECT ON SCHEMA DBT_DEMO_CI.DBT_PROJECTS TO ROLE DBT_DEMO_DEVELOPER;

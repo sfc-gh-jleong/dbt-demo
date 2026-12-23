@@ -9,8 +9,8 @@
 | `DBT_DEMO_ADMIN` | Platform team | Own `DBT_DEMO`, raw data, platform schemas | n/a |
 | `DBT_DEMO_DEPLOYER` | CD pipeline (`SVC_DBT_DEMO_GH_DEPLOY`) | Create and redeploy the prod object (owns it), grant on it, trigger the root task | Read or write any data |
 | `DBT_DEMO_TRANSFORMER` | Prod profile target and task owner | Read raw, own and write prod schemas, run the project | Deploy code |
-| `DBT_DEMO_CI` | CI pipeline (`SVC_DBT_DEMO_GH_CI`) | Create `PR_*` schemas and tester objects, read prod for defer, MONITOR prod | Write prod |
-| `DBT_DEMO_DEVELOPER` | Engineers in Workspaces | Create `DEV_*` schemas, read raw and prod, MONITOR prod, deploy dev objects to `DBT_PROJECTS_CI` | Write prod |
+| `DBT_DEMO_CI` | CI pipeline (`SVC_DBT_DEMO_GH_CI`) | Create `PR_*` schemas and tester objects in the `DBT_DEMO_CI` database, read prod for defer, MONITOR prod | Create or write anything in `DBT_DEMO` |
+| `DBT_DEMO_DEVELOPER` | Engineers in Workspaces | Create `DEV_*` schemas, read raw and prod, MONITOR prod, read PR output and deploy dev objects in `DBT_DEMO_CI` | Write prod |
 | `DBT_DEMO_OBSERVER` | On-call / support | MONITOR on the project and tasks: runs, logs, artifacts | SELECT any data, run the project |
 | `DBT_DEMO_*_ANALYST` | Finance, sales, claims, compliance | SELECT on their domain schemas (+ `CORE`, `REPORTING`) | See other domains, staging, intermediate |
 

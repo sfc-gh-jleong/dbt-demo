@@ -27,7 +27,7 @@
   FROM DBT_DEMO.SNAPSHOTS.SNP_CARRIER__COMMISSION_SCHEDULES
   QUALIFY COUNT(*) OVER (PARTITION BY schedule_id) > 1 ORDER BY schedule_id, dbt_valid_from;
   ```
-* In CI, snapshots behave like any other node: they only build when changed (`state:modified+`), and only into `PR_<n>_SNAPSHOTS`.
+* In CI, snapshots behave like any other node: they only build when changed (`state:modified+`), and only into `DBT_DEMO_CI.PR_<n>_SNAPSHOTS`.
 
 ## Project health with dbt_project_evaluator (≈15 min)
 

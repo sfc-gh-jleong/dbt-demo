@@ -4,7 +4,8 @@
 
 # One target per environment. Values marked env_var() come from env.yml.
 #   dev  -> developers in Workspaces: runs with *your* role, writes DEV_<USER>_* schemas
-#   ci   -> pull-request builds from GitHub Actions: DBT_DEMO_CI, writes PR_<N>_* schemas
+#   ci   -> pull-request builds from GitHub Actions: role DBT_DEMO_CI, writes DBT_DEMO_CI.PR_<N>_* schemas
+#           (reads raw sources and deferred prod models from DBT_DEMO)
 #   prod -> scheduled task graph: DBT_DEMO_TRANSFORMER, writes the unprefixed schemas
 # `schema: PUBLIC` is only the connection default: every node sets a custom schema.
 # The warehouse comes from CURRENT_WAREHOUSE() (env.yml), so the profile always uses the same
@@ -29,14 +30,18 @@ insurance_dbt:
       user: "not needed"
       role: DBT_DEMO_CI
       warehouse: "{{ env_var('DBT_CURRENT_WH') }}"
-      database: DBT_DEMO
+      database: DBT_DEMO_CI
       schema: PUBLIC
       threads: 8
     prod:
       type: snowflake
       account: "not needed"
       user: "not needed"
-      role: DBT_DEMO_TRANSFORMER
+      # Resolves to DBT_DEMO_TRANSFORMER at run time. Written as Jinja on purpose: `snow dbt deploy`
+      # checks that the deploying user can USE a literal role in the default target, but the CD
+      # deploy user (DBT_DEMO_DEPLOYER) must not hold the transformer role. Jinja roles are resolved
+      # when dbt runs (as the task owner), so the check is skipped and duties stay separated.
+      role: "{{ env_var('DBT_PROD_ROLE', 'DBT_DEMO_TRANSFORMER') }}"
       warehouse: "{{ env_var('DBT_CURRENT_WH') }}"
       database: DBT_DEMO
       schema: PUBLIC

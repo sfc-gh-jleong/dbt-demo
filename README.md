@@ -14,15 +14,18 @@ flowchart LR
     dev[feature branch] -->|pull request| ci[CI: lint, Slim CI, project health]
     ci -->|merge to main| cd[CD: deploy prod object]
   end
-  subgraph Snowflake[Snowflake · DBT_DEMO]
+  subgraph Prod[Snowflake · DBT_DEMO · production]
     raw[(RAW_* sources)] --> obj{{dbt project object<br/>DBT_PROJECTS.INSURANCE_DBT}}
-    tester{{tester object per PR<br/>DBT_PROJECTS_CI.INSURANCE_DBT_PR_n}} --> pr[(PR_n_* schemas)]
     obj --> marts[(STAGING → INTERMEDIATE → marts → REPORTING)]
     task[[Task graph: freshness → build → docs]] --> obj
     marts --> sv[/semantic view/] --> agent([Snowflake Intelligence agent])
   end
+  subgraph CIDB[Snowflake · DBT_DEMO_CI · pull requests]
+    tester{{tester object per PR<br/>DBT_PROJECTS.INSURANCE_DBT_PR_n}} --> pr[(PR_n_* schemas)]
+  end
   ci -->|OIDC · DBT_DEMO_CI| tester
-  tester -. defer + state .-> obj
+  tester -. state from prod run .-> obj
+  pr -. defer: read unchanged models .-> marts
   cd -->|OIDC · DBT_DEMO_DEPLOYER| obj
   cd -->|EXECUTE TASK| task
 ```
@@ -33,7 +36,7 @@ flowchart LR
 |---|---|
 | **Domain** | 50 agencies, 150 branches, 1,000 producers, ~100K clients, ~186K policy terms, 25 carriers and their monthly commission statements. The data is synthetic and generated in Snowflake. |
 | **Models** | **100**: 35 staging, 28 intermediate, 31 marts, 6 reporting (including a semantic view). Also 3 SCD2 snapshots, 419 data tests (including 3 singular tests) and 3 unit tests. 13 public models have enforced contracts. |
-| **Environments** | `dev` writes to `DEV_<USER>_*` schemas, `ci` to `PR_<n>_*`, and `prod` to unprefixed schemas, all inside `DBT_DEMO`. See [`env.yml`](insurance_dbt/env.yml) and [`generate_schema_name`](insurance_dbt/macros/generate_schema_name.sql). |
+| **Environments** | `dev` writes to `DEV_<USER>_*` schemas and `prod` to unprefixed schemas in `DBT_DEMO`. `ci` writes to `PR_<n>_*` schemas in a separate `DBT_DEMO_CI` database, where the CI role can write and production is read-only to it. See [`env.yml`](insurance_dbt/env.yml) and [`generate_schema_name`](insurance_dbt/macros/generate_schema_name.sql). |
 | **CI** | sqlfluff runs first. Then a per-PR tester object is deployed and only `state:modified+` is built, deferring to the latest successful prod run. Finally, `dbt_project_evaluator` runs as a `--warn-error` gate. |
 | **CD** | Runs only for commits merged from a pull request (or started by hand). The deploy-only role redeploys the prod object's live version, then triggers the task graph, which runs as the transformer role. |
 | **Auth** | GitHub OIDC workload identity. No passwords, keys or PATs are stored in GitHub. |
@@ -46,7 +49,7 @@ flowchart LR
 ```
 setup/                  one-time account setup (run in order; idempotent)
   00_roles_and_warehouse.sql   role hierarchy, warehouse grants
-  01_database_and_schemas.sql  DBT_DEMO, schemas, schema-level grants
+  01_database_and_schemas.sql  DBT_DEMO + DBT_DEMO_CI, schemas, schema-level grants
   02_service_users.sql         GitHub OIDC service users + network policy
   03_external_access.sql       EAI for `dbt deps` in Workspaces
   04_raw_data_generator.sql    35 raw tables across 7 source systems

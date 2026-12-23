@@ -9,7 +9,7 @@
 --   DBT_DEMO_DEPLOYER     CD pipeline only: creates/redeploys the prod dbt project object,
 --                         can trigger the task graph, but cannot read or write data
 --   DBT_DEMO_TRANSFORMER  prod profile role + task owner: the only role that writes prod models
---   DBT_DEMO_CI           CI pipeline: per-PR schemas + tester objects, reads prod for defer
+--   DBT_DEMO_CI           CI pipeline: writes only to DBT_DEMO_CI (per-PR schemas + tester objects), reads prod for defer
 --   DBT_DEMO_DEVELOPER    engineers in Workspaces: personal DEV_<user>_* schemas
 --   DBT_DEMO_OBSERVER     on-call/support: MONITOR on the project (logs, artifacts), no SELECT
 --   DBT_DEMO_*_ANALYST    consumers: SELECT on their domain marts (granted from dbt `grants`)
