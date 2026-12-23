@@ -1,0 +1,11 @@
+# dbt
+insurance_dbt/target/
+insurance_dbt/dbt_packages/
+insurance_dbt/logs/
+insurance_dbt/.user.yml
+# python / editors
+__pycache__/
+.venv/
+.DS_Store
+.idea/
+.vscode/
