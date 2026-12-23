@@ -23,6 +23,12 @@ USE ROLE DBT_DEMO_DEPLOYER;
 SELECT COUNT(*) FROM DBT_DEMO.RAW_AMS.POLICIES;                                      -- FAILS
 SELECT COUNT(*) FROM DBT_DEMO.FINANCE.FCT_COMMISSION_REVENUE;                       -- FAILS
 
+-- CI builds pull requests in DBT_DEMO_CI and can only read the production database.
+USE ROLE DBT_DEMO_CI;
+SELECT COUNT(*) FROM DBT_DEMO.FINANCE.FCT_COMMISSION_REVENUE;                       -- ok: needed for --defer
+CREATE SCHEMA DBT_DEMO.PR_0_SCRATCH;                                                -- FAILS: no CREATE SCHEMA in prod
+SHOW SCHEMAS IN DATABASE DBT_DEMO_CI;                                               -- ok: PR_<n>_* schemas of open PRs
+
 -- Analysts only see their domain, granted from the dbt `grants` config in dbt_project.yml.
 USE ROLE DBT_DEMO_FINANCE_ANALYST;
 SELECT COUNT(*) FROM DBT_DEMO.FINANCE.FCT_COMMISSION_REVENUE;                       -- ok
